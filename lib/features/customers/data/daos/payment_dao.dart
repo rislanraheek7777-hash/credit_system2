@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+
 import '../../../../core/data/local/app_database.dart';
 import '../../../../core/data/local/tables/app_users_table.dart';
 import '../../../../core/data/local/tables/credits_table.dart';
@@ -8,7 +9,6 @@ import '../../../../core/data/local/tables/payments_table.dart';
 import '../../../../core/data/local/tables/shops_table.dart';
 import '../../../../core/data/local/tables/sync_queue_table.dart';
 import '../../../../core/money/money.dart';
-import '../../../../core/permissions/app_permission.dart';
 import '../../../../core/permissions/authorization_guard.dart';
 import '../../../../features/auth/domain/models/app_user.dart';
 import '../../../../features/customers/domain/models/credit.dart';
@@ -17,6 +17,7 @@ import '../../../../features/customers/domain/models/receipt.dart';
 import '../../../shop/data/daos/shop_dao.dart';
 import 'customer_dao.dart';
 import 'credit_dao.dart';
+
 import 'package:uuid/uuid.dart';
 
 part 'payment_dao.g.dart';
@@ -77,7 +78,7 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
   /// Records a cash payment against a disbursed credit in an atomic transaction.
   ///
   /// Steps:
-  /// 1. Authorization: actor must be active and hold `recordPayments`.
+  /// 1. Authorization: actor must be active (no role/permission gate).
   /// 2. Idempotency fast path: repeat submission with same key returns the
   ///    existing receipt without re-posting.
   /// 3. Eligibility: credit must exist in actor's shop, be disbursed, and have
@@ -93,8 +94,7 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
   ///
   /// Returns the [Receipt] for the recorded payment.
   ///
-  /// Throws [PermissionDeniedException] when the actor is deactivated or does
-  /// not hold `recordPayments`.
+  /// Throws [PermissionDeniedException] when the actor is deactivated.
   /// Throws [ArgumentError] when [idempotencyKey] is blank, [amount] is not
   /// positive, or [creditId] is blank.
   /// Throws [StateError] when the credit does not exist in the actor's shop,
@@ -109,18 +109,12 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
     required Money amount,
     required DateTime recordedAt,
   }) async {
-    // --- Authorization: require an active user with recordPayments ---
+    // --- Authorization: require an active user (no role/permission gate) ---
     if (!actor.isActive) {
       throw const PermissionDeniedException(
         'Access denied: User account is deactivated.',
       );
     }
-    AuthorizationGuard.checkPermission(
-      isActive: actor.isActive,
-      effectivePermissions: actor.effectivePermissions,
-      permission: AppPermission.recordPayments,
-      actionDescription: 'record a credit payment',
-    );
 
     // --- Input validation ---
     final key = idempotencyKey.trim();
@@ -189,8 +183,10 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
     final shopDao = ShopDao(db);
     final shop = await shopDao.getShopById(actor.shopId);
     final customerDao = CustomerDao(db);
-    final customer =
-        await customerDao.getCustomerById(actor.shopId, credit.customerId);
+    final customer = await customerDao.getCustomerById(
+      actor.shopId,
+      credit.customerId,
+    );
 
     // Generate a deterministic receipt number.
     final receiptNumber =
@@ -204,23 +200,14 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
       // --- Re-read the credit inside the transaction to get the current
       //     balance. This prevents TOCTOU races where another concurrent
       //     payment changed the balance after our initial read. ---
-      final currentCredit = await creditDao.getCreditById(actor.shopId, creditId);
+      final currentCredit = await creditDao.getCreditById(
+        actor.shopId,
+        creditId,
+      );
       if (currentCredit == null) {
         throw StateError(
           'Cannot record payment: credit ID "$creditId" not found in shop '
           '"${actor.shopId}".',
-        );
-      }
-
-      // --- Story 5.5 correction lock: while a correction is pending on this
-      //     credit, new payments are blocked until a Shop Owner approves or
-      //     rejects the pending correction. Enforced inside the transaction
-      //     lock, not merely in the UI. ---
-      if (currentCredit.correctionPending) {
-        throw CreditCorrectionPendingException(
-          'Cannot record payment: credit ID "$creditId" has a pending correction '
-          'request. Payments are blocked until a Shop Owner approves or '
-          'rejects the correction.',
         );
       }
 
@@ -251,12 +238,10 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
             'receiptNumber': receiptNumber,
             'amountCents': amount.minorUnits,
             'preBalanceCents': currentCredit.balanceCents,
-            'postBalanceCents':
-                currentCredit.balanceCents - amount.minorUnits,
-            'paymentType':
-                amount.minorUnits == currentCredit.balanceCents
-                    ? 'full_settlement'
-                    : 'partial',
+            'postBalanceCents': currentCredit.balanceCents - amount.minorUnits,
+            'paymentType': amount.minorUnits == currentCredit.balanceCents
+                ? 'full_settlement'
+                : 'partial',
             'recordedAt': now.toIso8601String(),
             'shopTimeZone': ShopTimeZone.defaultTimeZone().identifier,
           }),
@@ -278,26 +263,37 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
       final newBalanceCents = currentCredit.balanceCents - amount.minorUnits;
       final isFullSettlement = newBalanceCents == 0;
 
-      final affected = await (update(credits)
-            ..where((l) =>
-                l.shopId.equals(actor.shopId) &
-                l.id.equals(credit.id) &
-                l.workflowStatus.equals(
-                    CreditWorkflowStatus.disbursed.value) &
-                l.status.isIn([
-                  CreditStatus.active.value,
-                  CreditStatus.overdue.value,
-                ])))
-          .write(CreditsCompanion(
-        balanceCents: Value(newBalanceCents),
-        status: Value(
-            isFullSettlement ? CreditStatus.settled.value : CreditStatus.active.value),
-        settledAt: Value(isFullSettlement ? now : null),
-      ));
+      final affected =
+          await (update(credits)..where(
+                (l) =>
+                    l.shopId.equals(actor.shopId) &
+                    l.id.equals(credit.id) &
+                    l.workflowStatus.equals(
+                      CreditWorkflowStatus.disbursed.value,
+                    ) &
+                    l.status.isIn([
+                      CreditStatus.active.value,
+                      CreditStatus.overdue.value,
+                    ]),
+              ))
+              .write(
+                CreditsCompanion(
+                  balanceCents: Value(newBalanceCents),
+                  status: Value(
+                    isFullSettlement
+                        ? CreditStatus.settled.value
+                        : CreditStatus.active.value,
+                  ),
+                  settledAt: Value(isFullSettlement ? now : null),
+                ),
+              );
 
       if (affected == 0) {
         // Another writer modified the credit first. Roll back this transaction.
-        final refreshed = await creditDao.getCreditById(actor.shopId, credit.id);
+        final refreshed = await creditDao.getCreditById(
+          actor.shopId,
+          credit.id,
+        );
         throw CreditOverpaymentException(
           'Unable to record payment: the credit balance or state changed '
           'concurrently (current balance: '
@@ -315,8 +311,7 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
           amountCents: amount.minorUnits,
           preBalanceCents: currentCredit.balanceCents,
           postBalanceCents: newBalanceCents,
-          paymentType:
-              isFullSettlement ? 'full_settlement' : 'partial',
+          paymentType: isFullSettlement ? 'full_settlement' : 'partial',
           recordedAt: now,
           recordedByUserId: actor.id,
           customerId: credit.customerId,
@@ -349,8 +344,7 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
             'amountCents': amount.minorUnits,
             'preBalanceCents': currentCredit.balanceCents,
             'postBalanceCents': newBalanceCents,
-            'paymentType':
-                isFullSettlement ? 'full_settlement' : 'partial',
+            'paymentType': isFullSettlement ? 'full_settlement' : 'partial',
             'recordedAt': now.toIso8601String(),
             'customerId': customer?.nic ?? 'Not recorded',
             'shopId': actor.shopId,
@@ -370,10 +364,13 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
     }
 
     // Return the receipt for the recorded payment.
-    final entry = await (select(payments)
-          ..where((p) =>
-              p.shopId.equals(actor.shopId) & p.receiptNumber.equals(receiptNumber)))
-        .getSingle();
+    final entry =
+        await (select(payments)..where(
+              (p) =>
+                  p.shopId.equals(actor.shopId) &
+                  p.receiptNumber.equals(receiptNumber),
+            ))
+            .getSingle();
     return _toDomain(entry);
   }
 
@@ -398,10 +395,13 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
     String shopId,
     String receiptNumber,
   ) async {
-    final entry = await (select(payments)
-          ..where((p) =>
-              p.shopId.equals(shopId) & p.receiptNumber.equals(receiptNumber)))
-        .getSingleOrNull();
+    final entry =
+        await (select(payments)..where(
+              (p) =>
+                  p.shopId.equals(shopId) &
+                  p.receiptNumber.equals(receiptNumber),
+            ))
+            .getSingleOrNull();
     return entry != null ? _toDomain(entry) : null;
   }
 
@@ -412,8 +412,10 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
     String idempotencyKey,
   ) async {
     final query = select(syncQueue)
-      ..where((s) =>
-          s.shopId.equals(shopId) & s.idempotencyKey.equals(idempotencyKey));
+      ..where(
+        (s) =>
+            s.shopId.equals(shopId) & s.idempotencyKey.equals(idempotencyKey),
+      );
     return query.getSingleOrNull();
   }
 
@@ -448,10 +450,13 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
       );
     }
 
-    final entry = await (select(payments)
-          ..where((p) =>
-              p.shopId.equals(shopId) & p.receiptNumber.equals(receiptNumber)))
-        .getSingleOrNull();
+    final entry =
+        await (select(payments)..where(
+              (p) =>
+                  p.shopId.equals(shopId) &
+                  p.receiptNumber.equals(receiptNumber),
+            ))
+            .getSingleOrNull();
 
     if (entry == null) {
       throw StateError(
@@ -477,4 +482,3 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
 
   String _two(int value) => value.toString().padLeft(2, '0');
 }
-

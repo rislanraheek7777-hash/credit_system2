@@ -136,7 +136,7 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
           const SizedBox(height: 16),
           Text(
             _error!,
-            style: const TextStyle(color: Colors.red, fontSize: 16),
+            style: TextStyle(color: Colors.red, fontSize: 16),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
@@ -161,20 +161,20 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
             color: Colors.grey.shade400,
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'No credit details found',
             style: TextStyle(
               fontSize: 16,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Create your first credit agreement using the credit origination flow.',
             style: TextStyle(
               fontSize: 14,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),
@@ -199,6 +199,9 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
   /// Main body with summary metrics and credit list.
   Widget _buildBody() {
     return CustomScrollView(
+      // Always scrollable so pull-to-refresh still arms when the portfolio is
+      // short enough to fit the viewport.
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         // --- Summary header ---
         _buildSummaryHeader(),
@@ -252,10 +255,10 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
               Text(
                 'Credit Summary',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               SizedBox(height: 12),
@@ -335,9 +338,9 @@ class _MetricTile extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Colors.grey,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -455,7 +458,6 @@ class _CreditCard extends StatelessWidget {
     final actions = _getActions(context);
     final statusColor = _statusColor(credit.status);
     final statusBadgeColor = _statusBadgeColor(credit.status);
-    final principal = Money.fromCents(credit.principalCents);
     final balance = Money.fromCents(credit.balanceCents);
 
     return Card(
@@ -486,10 +488,10 @@ class _CreditCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Credit ${credit.id.substring(0, credit.id.length.clamp(0, 8))}...',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -515,16 +517,38 @@ class _CreditCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
 
-              // Customer and metadata row
+              // Customer and outstanding balance block. The balance sits
+              // directly beneath the customer name; the principal amount is
+              // intentionally not shown on the credit card.
+              Text(
+                'Customer: ${customer?.fullName ?? 'Unknown'}',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Balance: ${balance.format()}',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              // Due date, type and term row
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Text(
-                      'Customer: ${customer?.fullName ?? 'Unknown'}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Colors.black87,
+                      'Due: ${credit.dueDateAsCalendarDate(shopTimeZone)}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -552,55 +576,8 @@ class _CreditCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Amount and balance row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      principal.format(),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 1,
-                    child: Text(
-                      'Balance: ${balance.format()}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Due date and term row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Due: ${credit.dueDateAsCalendarDate(shopTimeZone)}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (credit.termPresetDays != null)
+                  if (credit.termPresetDays != null) ...[
+                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
@@ -619,6 +596,7 @@ class _CreditCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -676,14 +654,14 @@ class _CreditCard extends StatelessWidget {
                       Icon(
                         Icons.lock_clock,
                         size: 14,
-                        color: Colors.grey,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
-                      const Text(
+                      Text(
                         'Pending disbursement — cash not yet handed over',
                         style: TextStyle(
                           fontSize: 11,
-                          color: Colors.grey,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w500,
                         ),
                       ),

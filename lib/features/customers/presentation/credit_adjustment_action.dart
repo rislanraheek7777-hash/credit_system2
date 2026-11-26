@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/domain/models/credit.dart';
 
@@ -12,11 +11,11 @@ import 'package:credit_system/features/customers/domain/models/credit.dart';
 /// adjustment proposal screen, and reloads the credit list when the proposal
 /// returns so the lock state shows immediately.
 ///
-/// Visibility mirrors the 2026-11-18 every-card pattern: offered to any
-/// active actor holding `requestCorrections`, regardless of the credit's
-/// eligibility — eligibility (disbursed workflow, `active`/`overdue` status,
-/// positive balance, no pending correction) is enforced by the proposal
-/// screen and the DAO behind it.
+/// Visibility mirrors the 2026-11-18 every-card pattern: offered to every
+/// active actor regardless of role or permission, and regardless of the
+/// credit's eligibility — eligibility (disbursed workflow, `active`/`overdue`
+/// status, positive balance, no pending correction) is enforced by the
+/// proposal screen and the DAO behind it.
 ///
 /// While a correction/adjustment proposal is pending on this credit, the
 /// action renders disabled with a lock subtitle — no second proposal, and no
@@ -35,7 +34,7 @@ class CreditAdjustmentAction extends StatelessWidget {
   /// The authenticated actor.
   final AppUser currentUser;
 
-  /// Invoked when the staff member taps Settle.
+  /// Invoked when the staff member taps Propose adjustment.
   final VoidCallback onRequestAdjustment;
 
   /// The key of the request-adjustment action offered for [creditId].
@@ -49,13 +48,12 @@ class CreditAdjustmentAction extends StatelessWidget {
 
   /// Whether the request-adjustment action may be offered to [actor].
   ///
-  /// The permission is evaluated through [AppUser.hasPermission], so a
-  /// deactivated account — including a deactivated shop owner — is never
-  /// offered the action. The credit eligibility check is intentionally
-  /// omitted (2026-11-18 visibility pattern); eligibility is enforced by the
-  /// proposal screen and the DAO.
+  /// Every active actor is offered the action — no role/permission gate. A
+  /// deactivated account is never offered it. The credit eligibility check is
+  /// intentionally omitted (2026-11-18 visibility pattern); eligibility is
+  /// enforced by the proposal screen and the DAO.
   static bool isAvailableFor(AppUser actor) {
-    return actor.hasPermission(AppPermission.requestCorrections);
+    return actor.isActive;
   }
 
   @override
@@ -78,7 +76,7 @@ class CreditAdjustmentAction extends StatelessWidget {
             key: CreditAdjustmentAction.buttonKey(credit.id),
             onPressed: locked ? null : onRequestAdjustment,
             icon: Icon(locked ? Icons.lock_outline : Icons.volunteer_activism_outlined),
-            label: const Text('Settle'),
+            label: const Text('Propose adjustment'),
           ),
           if (locked)
             Padding(

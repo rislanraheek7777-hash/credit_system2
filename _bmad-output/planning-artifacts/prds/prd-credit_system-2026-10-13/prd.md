@@ -137,7 +137,7 @@ In its initial version, the platform is intended to reduce the operational, fina
 
 * **Shop / Tenant:** An independent retail business registered on the platform. All data (customers, credits, items, payments, staff accounts, reports, activity logs) belonging to a shop is strictly isolated from every other shop.
 * **Shop Owner:** The primary administrative user of a shop tenant, possessing full governance over staff accounts, permission assignments, business profile configuration, financial reports, overdue decisions, and correction approvals.
-* **Counter Staff:** An operational employee authorized by the Shop Owner to perform day-to-day counter tasks (customer intake, collateral logging, payment recording, receipt printing, item handover) based on assigned permissions.
+* **Counter Staff:** An operational employee authorized by the Shop Owner to perform day-to-day counter tasks (customer intake, collateral logging, payment recording, receipt printing, item handover) based on assigned permissions. *(2026-11-26 amendment: payment recording, correction requests and balance-adjustment proposals are available to every active staff account; all other listed tasks remain permission-gated.)*
 * **Platform Administrator:** A platform-level technical role responsible for multi-tenant infrastructure, tenant onboarding, system availability, and service administration. Explicitly restricted from viewing tenant customer PII (NIC/photos) or financial ledgers without audited authorization.
 * **Customer / Borrower:** An individual who pledges physical valuables to a shop in exchange for a short-term credit advance.
 * **Customer Profile:** A reusable record containing customer identity data (Name, NIC, Phone, Address, Photo). A customer profile can be reused for multiple credits within the same shop, but is never exposed across different shops.
@@ -239,7 +239,8 @@ A Shop Owner can enable or disable specific operational permission toggles for e
 * **Realizes:** UJ-1 through UJ-5.
 * **Consequences (testable):**
   - Attempting any action without the corresponding permission toggle enabled is blocked on the server side with a generic permission denied response that does not reveal sensitive record data.
-  - The catalog contains exactly 14 operational permissions; no unauthorized staff actions are permitted outside assigned toggles.
+  - The catalog contains exactly 14 operational permissions and remains the single source of permission identities.
+  - **Non-enforcing toggles (v1 amendment, 2026-11-26):** `Record Payments` and `Request Corrections` remain in the catalog and remain assignable in Staff Management, but they do not gate the actions they name. Recording a payment, submitting a payment correction, and proposing a balance adjustment are permitted to every active account; only an inactive/deactivated account is rejected.
 * **Business Rules & Permissions:** Controlled exclusively by Shop Owner.
 * **Audit Requirements:** Logs permission modifications with before and after permission states in the append-only, tamper-resistant audit trail.
 * **Out of Scope:** Creating arbitrary custom permission types outside the defined catalog in Version 1.
@@ -449,14 +450,14 @@ The system generates printable and exportable (PDF) credit documentation, distin
 **Description:** Governs recording partial payments and full settlements, exact balance recalculation, anti-overpayment validation, duplicate transaction prevention, and receipt generation. Realizes UJ-2 and UJ-3.
 
 #### FR-21: Partial Payment & Full Settlement Recording with Overpayment Protection
-Counter Staff with payment recording permissions can record cash payments against an active or overdue credit that has been confirmed as disbursed. Realizes UJ-2.
+Any active Counter Staff account can record cash payments against an active or overdue credit that has been confirmed as disbursed (2026-11-26: `Record Payments` no longer gates payment recording). Realizes UJ-2.
 * **Realizes:** UJ-2.
 * **Consequences (testable):**
   - Payment amount must be strictly greater than zero (`Payment > 0.00`).
   - **Overpayment Block:** The system programmatically blocks any payment where `Payment > Current Valid Outstanding Balance`, returning an explicit validation error.
   - When `Payment < Valid Outstanding Balance`, the payment is recorded as a `Partial Payment`, and the balance is reduced by the exact payment amount.
   - When `Payment == Valid Outstanding Balance`, the payment is recorded as a `Full Settlement`, and the credit's financial status immediately updates to `Settled`.
-* **Business Rules & Permissions:** Requires `Record Payments` permission.
+* **Business Rules & Permissions:** Any active account; no `Record Payments` gate (2026-11-26 amendment). Deactivated accounts are rejected.
 * **Audit Requirements:** Logs payment transaction with receipt reference, amount, pre/post balance, staff ID, and timestamp in the append-only, tamper-resistant audit trail.
 * **Out of Scope:** Payment installment scheduling with mandatory minimum installment thresholds.
 
@@ -481,7 +482,7 @@ All monetary calculations for credit principal, payments, adjustments, and outst
     - An adjustment marked as **Credit** decreases the borrower's debt obligation:
       $$\text{Balance}_{\text{new}} = \text{Balance}_{\text{current}} - \text{Adjustment Amount}$$
     - **Authorization & Governance:** Manual balance adjustments follow the same two-step control as payment reversals:
-      - **Staff-proposed, owner-approved adjustment:** Counter Staff holding `requestCorrections` may *propose* a debit or credit adjustment (e.g., forgiving part of the balance during settlement — negotiated concession, dispute settlement, rounding reconciliation). The proposal is recorded as `pending_approval` with a mandatory business reason, activates the correction-pending lock on the credit (payments blocked on that credit only), and posts only upon **explicit Shop Owner approval** (`approveCorrections`). On approval the system posts an immutable `adjustment_debit` / `adjustment_credit` ledger entry; on rejection the balance is unchanged and the lock lifts. Staff can never approve their own proposal.
+      - **Staff-proposed, owner-approved adjustment:** Any active Counter Staff account may *propose* a debit or credit adjustment (2026-11-26: `Request Corrections` no longer gates the proposal) (e.g., forgiving part of the balance during settlement — negotiated concession, dispute settlement, rounding reconciliation). The proposal is recorded as `pending_approval` with a mandatory business reason, activates the correction-pending lock on the credit (payments blocked on that credit only), and posts only upon **explicit Shop Owner approval** (`approveCorrections`). On approval the system posts an immutable `adjustment_debit` / `adjustment_credit` ledger entry; on rejection the balance is unchanged and the lock lifts. Staff can never approve their own proposal.
       - **Owner-direct adjustment (existing):** A Shop Owner may still execute an adjustment directly without a prior staff request.
       - The balance is never edited in place; every adjustment is posted as a ledger delta entry derived from an explicit input, preserving full transaction history.
     - **Input affordance:** the actor enters the adjustment amount and direction (debit/credit), or the desired new effective balance from which the system derives the delta; the delta is what posts.
@@ -498,7 +499,7 @@ All monetary calculations for credit principal, payments, adjustments, and outst
     6. *Duplicate Submission (Idempotency):* Identical payment payload submitted multiple times with the same idempotency key -> Exactly one transaction is committed; duplicate requests return the original transaction receipt without deducting funds twice.
     7. *Concurrent Payments:* Two simultaneous payment requests of 30,000.00 LKR against a 50,000.00 LKR balance -> Concurrency controls (optimistic locking / row locking) process one request successfully (leaving 20,000.00 LKR) and immediately evaluate the second request against the updated balance, blocking it with an overpayment error.
      8. *Staff-Proposed Credit Adjustment with Owner Approval:* Valid balance 25,000.00 LKR; staff proposes a credit adjustment of -5,000.00 LKR (partial forgiveness) with mandatory reason -> proposal recorded `pending_approval`, correction-pending lock activates, payments blocked on that credit; Shop Owner approves -> balance recalculates to exactly 20,000.00 LKR, immutable `adjustment_credit` entry posted, lock lifts, audit event logged. Rejection path: balance unchanged at 25,000.00 LKR, lock lifts, rejection reason mandatory.
-* **Business Rules & Permissions:** Enforced system-wide across all financial services. Reversals require `Request Corrections` (staff) and `Approve Corrections` (owner); staff-proposed adjustments require `Request Corrections` (staff proposal) and `Approve Corrections` (owner approval, or Shop Owner direct execution); manual adjustments executed directly by a Shop Owner require the Shop Owner role.
+* **Business Rules & Permissions:** Enforced system-wide across all financial services. Reversals and staff-proposed adjustments require no staff-side permission — any active account may request or propose (2026-11-26 amendment). `Approve Corrections` (owner approval) is still required, as is the Shop Owner role for direct execution.
 * **Audit Requirements:** Any arithmetic discrepancy between transaction sums and stored balance triggers a high-severity financial integrity alert in the append-only, tamper-resistant audit trail. All reversals and adjustments log actor IDs, approver ID, target credit, pre/post balance, timestamps, and mandatory business justifications.
 * **Out of Scope:** Multi-currency floating FX ledgers in Version 1.
 
@@ -667,7 +668,7 @@ Multi-tenant isolation and role-based permissions must be verified through autom
 * **Realizes:** Non-functional security.
 * **Consequences (testable):**
   - **Automated Tenant Boundary Test Suite:** Automated test suite attempts cross-tenant entity lookups, payment postings, and customer searches across isolated tenants, verifying 100% rejection with `403 Forbidden` / `404 Not Found`.
-  - **RBAC Matrix Verification:** Automated test suite verifies all 14 permission toggles, ensuring that unprivileged accounts are blocked from unauthorized operations (e.g. approving corrections, viewing financial summaries, confirming item handovers).
+  - **RBAC Matrix Verification:** Automated test suite verifies the 12 enforcing permission toggles (`Record Payments` and `Request Corrections` are non-enforcing in v1 per FR-6), ensuring that unprivileged accounts are blocked from unauthorized operations (e.g. approving corrections, viewing financial summaries, confirming item handovers).
 * **Business Rules & Permissions:** Release gate criteria.
 * **Audit Requirements:** Automated test run reports preserved with build artifacts.
 

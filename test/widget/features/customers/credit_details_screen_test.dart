@@ -86,10 +86,20 @@ void main() {
 
     expect(find.text('Credit Details'), findsOneWidget);
     expect(find.textContaining('Sunil Perera'), findsOneWidget);
-    expect(find.textContaining('Amount: Rs.'), findsOneWidget);
-    expect(find.text('Type: Cash'), findsOneWidget);
-    expect(find.textContaining('Balance: Rs.'), findsOneWidget);
+    // The principal amount is deliberately not surfaced on the credit card.
+    expect(find.textContaining('5,000.00'), findsNothing);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Balance: Rs. 3,000.00'), findsOneWidget);
     expect(find.text('ACTIVE'), findsOneWidget);
+
+    // The balance sits directly beneath the customer name and above the due
+    // date.
+    final customerY =
+        tester.getTopLeft(find.textContaining('Customer: Sunil Perera')).dy;
+    final balanceY = tester.getTopLeft(find.text('Balance: Rs. 3,000.00')).dy;
+    final dueY = tester.getTopLeft(find.textContaining('Due:')).dy;
+    expect(balanceY, greaterThan(customerY));
+    expect(balanceY, lessThan(dueY));
 
     await db.close();
   });
@@ -265,7 +275,11 @@ void main() {
       // Pull the shop's credit list down to refresh it, so the sliver reuses
       // the first slot for the other agreement. The drag has to exceed a
       // quarter of the viewport height before the indicator arms.
-      await tester.fling(find.byType(ListView), const Offset(0, 900), 1000);
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 900),
+        1000,
+      );
       await tester.pump();
 
       await pumpUntil(tester, () {

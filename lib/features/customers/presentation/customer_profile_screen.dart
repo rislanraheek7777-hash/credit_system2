@@ -19,9 +19,7 @@ import 'package:credit_system/features/collateral/domain/models/collateral_item.
 import 'package:credit_system/features/customers/presentation/customer_edit_screen.dart';
 import 'package:credit_system/features/customers/presentation/credit_draft_agreement_action.dart';
 import 'package:credit_system/features/customers/presentation/credit_origination_screen.dart';
-import 'package:credit_system/features/customers/presentation/credit_settle_action.dart';
 import 'package:credit_system/features/customers/presentation/credit_adjustment_action.dart';
-import 'package:credit_system/features/customers/presentation/settle_summary_screen.dart';
 import 'package:credit_system/features/customers/presentation/payment_screen.dart';
 import 'package:credit_system/features/customers/presentation/adjustment_proposal_screen.dart';
 
@@ -36,11 +34,7 @@ class _CreditStatusSection extends StatelessWidget {
   final ShopTimeZone shopTimeZone;
   final ValueChanged<Credit> onTap;
 
-  /// Invoked when the per-card Settle action is tapped, with the card's own
-  /// credit.
-  final ValueChanged<Credit> onSettle;
-
-  /// Invoked when the per-card Settle action is tapped,
+  /// Invoked when the per-card adjustment action is tapped,
   /// with the card's own credit.
   final ValueChanged<Credit> onRequestAdjustment;
 
@@ -60,7 +54,6 @@ class _CreditStatusSection extends StatelessWidget {
     required this.color,
     required this.shopTimeZone,
     required this.onTap,
-    required this.onSettle,
     required this.onRequestAdjustment,
     required this.paymentsByCreditId,
     required this.collateralByCreditId,
@@ -90,21 +83,30 @@ class _CreditStatusSection extends StatelessWidget {
         const SizedBox(height: 8),
         ...credits.map((credit) {
           final payments = paymentsByCreditId[credit.id] ?? const <Receipt>[];
-          final collateral = collateralByCreditId[credit.id] ?? const <CollateralItem>[];
+          final collateral =
+              collateralByCreditId[credit.id] ?? const <CollateralItem>[];
           return Card(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ListTile(
-                  title: Text('Credit ${credit.id.substring(0, credit.id.length.clamp(0, 8))}...'),
+                  title: Text(
+                    'Credit ${credit.id.substring(0, credit.id.length.clamp(0, 8))}...',
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Amount: ${Money.fromCents(credit.principalCents).format()}'),
+                      Text(
+                        'Amount: ${Money.fromCents(credit.principalCents).format()}',
+                      ),
                       Text('Type: ${credit.creditType.displayLabel}'),
-                      Text('Balance: ${Money.fromCents(credit.balanceCents).format()}'),
-                      Text('Due: ${credit.dueDateAsCalendarDate(shopTimeZone)}'),
+                      Text(
+                        'Balance: ${Money.fromCents(credit.balanceCents).format()}',
+                      ),
+                      Text(
+                        'Due: ${credit.dueDateAsCalendarDate(shopTimeZone)}',
+                      ),
                       if (payments.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         const Text(
@@ -148,9 +150,10 @@ class _CreditStatusSection extends StatelessWidget {
                     database: database,
                   ),
                 ),
-                // The per-card adjustment action sits below Settle, mirroring
-                // its placement: offered to actors holding `requestCorrections`,
-                // disabled with a lock subtitle while a proposal is pending.
+                // The per-card adjustment action sits below the draft
+                // agreement action, mirroring its placement: offered to every
+                // active actor, disabled with a lock subtitle while a proposal
+                // is pending.
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
                   child: CreditAdjustmentAction(
@@ -175,12 +178,9 @@ class _CreditStatusSection extends StatelessWidget {
 /// and all associated credits categorized by status badges (Active, Overdue,
 /// Settled).
 ///
-/// When a customer has multiple actionable credits, tapping a credit's tile
-/// opens its payment screen directly, and each card's per-card Settle action
-/// settles that card's own credit — the card you tapped always settles its
-/// own credit. Each card also offers a per-card Settle
-/// action (Story 5.6) to actors holding `requestCorrections`; it is disabled
-/// with a lock subtitle while a proposal is pending on the credit.
+/// Tapping a credit's tile opens its payment screen directly. Each card also
+/// offers a "Propose adjustment" action (Story 5.6) to every active actor; it is
+/// disabled with a lock subtitle while a proposal is pending on the credit.
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({
     super.key,
@@ -259,7 +259,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         widget.shopId,
         widget.customerId,
       );
-      final shopTimeZone = await OverdueDao(db).resolveShopTimeZone(widget.shopId);
+      final shopTimeZone = await OverdueDao(db)
+          .resolveShopTimeZone(widget.shopId);
 
       final paymentsByCreditId = <String, List<Receipt>>{};
       final collateralByCreditId = <String, List<CollateralItem>>{};
@@ -295,19 +296,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     }
   }
 
-  /// Routes a credit-card tap to payment recording, or explains why the
-  /// actor cannot record payments. Gives feedback either way; an inert tile
-  /// with no splash would look interactive but dead-end silently.
+  /// Routes a credit-card tap to payment recording for every active actor.
+  /// No role/permission gate — consistent with the ungated payment and
+  /// adjustment paths.
   void _creditTileTap(BuildContext context, Credit credit) {
-    if (!widget.currentUser.hasPermission(AppPermission.recordPayments)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You do not have permission to record payments.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-      return;
-    }
     _proceedToCreditAction(context, credit);
   }
 
@@ -315,7 +307,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     // Navigate to payment screen for eligible credits (disbursed, active/overdue,
     // balance > 0). For other credit states, show a snackbar.
     if (credit.isDisbursed &&
-        (credit.status == CreditStatus.active || credit.status == CreditStatus.overdue) &&
+        (credit.status == CreditStatus.active ||
+            credit.status == CreditStatus.overdue) &&
         credit.balanceCents > 0) {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -375,47 +368,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           'Payments are locked on this credit meanwhile.',
         ),
         duration: Duration(seconds: 4),
-      ),
-    );
-  }
-
-  /// Opens the settle summary screen for [credit] and confirms the
-  /// settlement back on the profile.
-  ///
-  /// The per-card Settle action hands the card's own [credit] here directly.
-  ///
-  /// The summary screen pops with the committed [Receipt] only for a full
-  /// settlement. A partial payment (or backing out) returns nothing, so the
-  /// credit list is refreshed but no settlement confirmation is shown.
-  Future<void> _settleCredit(Credit credit) async {
-    final receipt = await Navigator.of(context).push<Receipt>(
-      MaterialPageRoute(
-        builder: (context) => SettleSummaryScreen(
-          shopId: widget.shopId,
-          creditId: credit.id,
-          currentUser: widget.currentUser,
-          database: widget.database,
-        ),
-      ),
-    );
-
-    if (!mounted) return;
-
-    // Reload from the database so the credit list reflects the settlement.
-    await _loadProfile(showLoading: false);
-
-    if (!mounted) return;
-
-    // No receipt means the staff member backed out or recorded a partial
-    // payment; there is nothing to confirm.
-    if (receipt == null) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Credit settled. Receipt ${receipt.receiptNumber} recorded.',
-        ),
-        duration: const Duration(seconds: 4),
       ),
     );
   }
@@ -611,9 +563,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_error != null) {
@@ -643,19 +593,30 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     }
 
     final customer = _customer!;
-    final activeCredits = _credits.where((l) => l.status == CreditStatus.active).toList();
-    final overdueCredits = _credits.where((l) => l.status == CreditStatus.overdue).toList();
-    final settledCredits = _credits.where((l) => l.status == CreditStatus.settled).toList();
+    final activeCredits = _credits
+        .where((l) => l.status == CreditStatus.active)
+        .toList();
+    final overdueCredits = _credits
+        .where((l) => l.status == CreditStatus.overdue)
+        .toList();
+    final settledCredits = _credits
+        .where((l) => l.status == CreditStatus.settled)
+        .toList();
 
-    final effectiveCanViewSensitive = widget.canViewSensitive ?? (
-        widget.currentUser.hasPermission(AppPermission.viewSensitiveCustomerData) ||
+    final effectiveCanViewSensitive =
+        widget.canViewSensitive ??
+        (widget.currentUser.hasPermission(
+              AppPermission.viewSensitiveCustomerData,
+            ) ||
             widget.currentUser.role.isOwner);
 
-    final canEditCustomer =
-        widget.currentUser.hasPermission(AppPermission.registerCustomers);
+    final canEditCustomer = widget.currentUser.hasPermission(
+      AppPermission.registerCustomers,
+    );
 
-    final canCreateCredits =
-        widget.currentUser.hasPermission(AppPermission.createCredits);
+    final canCreateCredits = widget.currentUser.hasPermission(
+      AppPermission.createCredits,
+    );
 
     // Soft delete is an owner-administrative action; rendered only for an
     // active Shop Owner. The DAO re-checks the owner role server-of-truth style.
@@ -664,9 +625,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final deleteBlockedByCredits = _credits.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Customer Profile'),
-      ),
+      appBar: AppBar(title: const Text('Customer Profile')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -676,7 +635,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             Center(
               child: CircleAvatar(
                 radius: 50,
-                backgroundImage: effectiveCanViewSensitive && customer.photoUri != null
+                backgroundImage:
+                    effectiveCanViewSensitive && customer.photoUri != null
                     ? FileImage(File(customer.photoUri!))
                     : null,
                 child: (!effectiveCanViewSensitive || customer.photoUri == null)
@@ -689,10 +649,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             // Name
             Text(
               customer.fullName,
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
 
@@ -762,8 +719,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             ),
             const SizedBox(height: 8),
 
-            if (_credits.isEmpty)
-              const Text('No credit details found'),
+            if (_credits.isEmpty) const Text('No credit details found'),
             if (_credits.isNotEmpty) ...[
               _CreditStatusSection(
                 title: 'Active',
@@ -771,7 +727,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 color: Colors.green,
                 shopTimeZone: _shopTimeZone,
                 onTap: (credit) => _creditTileTap(context, credit),
-                onSettle: (credit) => _settleCredit(credit),
                 onRequestAdjustment: (credit) => _requestAdjustment(credit),
                 paymentsByCreditId: _paymentsByCreditId,
                 collateralByCreditId: _collateralByCreditId,
@@ -784,7 +739,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 color: Colors.orange,
                 shopTimeZone: _shopTimeZone,
                 onTap: (credit) => _creditTileTap(context, credit),
-                onSettle: (credit) => _settleCredit(credit),
                 onRequestAdjustment: (credit) => _requestAdjustment(credit),
                 paymentsByCreditId: _paymentsByCreditId,
                 collateralByCreditId: _collateralByCreditId,
@@ -797,7 +751,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 color: Colors.grey,
                 shopTimeZone: _shopTimeZone,
                 onTap: (credit) => _creditTileTap(context, credit),
-                onSettle: (credit) => _settleCredit(credit),
                 onRequestAdjustment: (credit) => _requestAdjustment(credit),
                 paymentsByCreditId: _paymentsByCreditId,
                 collateralByCreditId: _collateralByCreditId,

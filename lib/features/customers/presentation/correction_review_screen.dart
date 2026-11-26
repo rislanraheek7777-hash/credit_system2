@@ -3,27 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/money/money.dart';
-import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
 import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:uuid/uuid.dart';
 
-/// Screen for Shop Owners to review, approve, or reject pending correction
-/// requests (Story 5.5, AC-2, AC-3, AC-4).
-///
-/// Lists all correction requests awaiting owner decision within the owner's
-/// shop tenant. Each pending request can be approved (which records an
-/// immutable compensating debit ledger entry and lifts the correction lock)
-/// or rejected (which leaves the credit balance unchanged and lifts the lock).
-/// All financial effects are performed by the existing [CorrectionDao] methods
-/// inside atomic transactions; this screen never alters balances or ledger
-/// entries directly.
-///
-/// Only an authenticated Shop Owner may access this screen; the DAO
-/// re-validates ownership on every decision, so hiding the UI is not the only
-/// access control.
+/// Screen for reviewing and deciding on pending correction requests.
+/// Only an active Shop Owner may approve or reject pending
+/// corrections. The DAO re-validates that the actor is active on every
+/// decision, so hiding the UI is not the only access control.
 class CorrectionReviewScreen extends StatefulWidget {
   /// The active shop tenant UUID. Derived from the authenticated session,
   /// never trusted from UI input.
@@ -58,18 +47,12 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
   String? _error;
   String? _successMessage;
 
-  /// Whether the actor is a Shop Owner authorized to review corrections.
+  /// Whether the actor may review and decide on pending correction requests.
   ///
-  /// Only Shop Owner holds `approveCorrections` by default, and the DAO's
-  /// [AuthorizationGuard.checkOwnerAdministrativeAction] re-enforces the
-  /// owner-role check on every decision, so hiding the UI is not the only
-  /// access control.
+  /// Only active Shop Owners may approve or reject correction requests. The DAO
+  /// re-validates owner authorization on every decision.
   bool get _canReviewCorrections =>
-      widget.currentUser.isActive &&
-      widget.currentUser.role == AppRole.shopOwner &&
-      widget.currentUser.effectivePermissions.contains(
-        AppPermission.approveCorrections,
-      );
+      widget.currentUser.isActive && widget.currentUser.role.isOwner;
 
   @override
   void initState() {
@@ -535,12 +518,7 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
               'unchanged. In both cases the correction lock is lifted.',
             ),
             const SizedBox(height: 16),
-            if (!_canReviewCorrections) ...[
-              const Text(
-                'You do not have permission to review corrections.',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ] else if (_pending.isEmpty) ...[
+            if (_pending.isEmpty) ...[
               const Text(
                 'No pending correction requests.',
                 style: TextStyle(color: Colors.grey),

@@ -97,7 +97,7 @@ lib/
 **Critical Rules:**
 - `core/domain/` — **Pure Dart, zero Flutter/database dependencies**. 100% testable in isolation.
 - `core/money/` — **All monetary amounts in integer minor units (cents). Dart `double` is strictly prohibited** and enforced via static linting.
-- `core/permissions/` — **14-permission catalog** must be enforced on both client (Riverpod selectors) and server (PostgreSQL RLS).
+- `core/permissions/` — **14-permission catalog**, with 13 enforcing on client (Riverpod selectors) and server (PostgreSQL RLS). `recordPayments`, `requestCorrections`, and `approveCorrections` are non-enforcing in v1 (2026-11-26 decision): payment recording, correction requests and adjustment proposals are open to every active account; any active user may approve/reject pending corrections.
 - All feature modules follow: `domain/` (pure Dart) → `data/` (Drift/PostgreSQL) → `presentation/` (Riverpod widgets).
 
 ---

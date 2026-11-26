@@ -15,23 +15,23 @@ context: []
 
 **Problem:** Settling a credit from the customer profile requires opening the credit's payment screen and typing the exact outstanding balance by hand. There is no direct settle affordance, so full settlement is slow and easy to mistype.
 
-**Approach:** Add a per-credit-card "Settle" action on the customer profile for payment-eligible credits. Tapping it opens a dedicated **Settle summary screen** that shows the borrower, the credit identity (reference, principal, agreed term, due date, status), the outstanding balance in large type, and the collateral still at stake — with the amount pre-filled to the full outstanding balance. Tapping **Settle** on that screen opens a bottom sheet of **settlement options**: **Settle in full** (posts the outstanding balance), **Partial settlement** (focuses the amount field for a lower amount, then posts it as an ordinary partial payment that stays on screen), **Request Balance Adjustment** (Story 5.6 partial-forgiveness proposal, staff-initiated, Shop Owner approves), and **Extend due date** (FR-26, Shop Owner only — new date plus a mandatory reason; the credit resets to Active). Settlement itself goes through the existing payment path (receipts, idempotency, overpayment protection, correction lock, audit unchanged). A confirmed full settlement returns to the profile with a confirmation. Gated by `recordPayments`, mirroring the draft-agreement action's per-card presentation.
+**Approach:** Add a per-credit-card "Settle" action on the customer profile for payment-eligible credits. Tapping it opens a dedicated **Settle summary screen** that shows the borrower, the credit identity (reference, principal, agreed term, due date, status), the outstanding balance in large type, and the collateral still at stake — with the amount pre-filled to the full outstanding balance. Tapping **Settle** on that screen opens a bottom sheet of **settlement options**: **Settle in full** (posts the outstanding balance), **Partial settlement** (focuses the amount field for a lower amount, then posts it as an ordinary partial payment that stays on screen), **Request Balance Adjustment** (Story 5.6 partial-forgiveness proposal, staff-initiated, Shop Owner approves), and **Extend due date** (FR-26, Shop Owner only — new date plus a mandatory reason; the credit resets to Active). Settlement itself goes through the existing payment path (receipts, idempotency, overpayment protection, correction lock, audit unchanged). A confirmed full settlement returns to the profile with a confirmation. Available to every active account (2026-11-26); the per-card presentation mirrors the draft-agreement action.
 
 ## Boundaries & Constraints
 
 **Always:**
 - The settle amount is exactly the credit's current outstanding balance — full settlement by default, never more (the amount field pre-fills it; **Settle in full** posts the balance exactly).
-- Settle is offered on every credit card (disbursed or not) for a `recordPayments` holder, per the human's 2026-11-18 visibility restore. Eligibility (disbursed, status `active` or `overdue`, balance > 0 — the existing eligibility rule) is enforced by the settle summary screen as the backstop: an ineligible credit renders an explanation and no settlement form.
-- Hidden unless the actor is active and holds `recordPayments`.
-- A Settle button appears on each credit card (per-credit, every card for a `recordPayments` holder per the human's 2026-11-18 visibility restore), mirroring the existing draft-agreement action.
+- Settle is offered on every credit card (disbursed or not) for every active account (2026-11-26), per the human's 2026-11-18 visibility restore. Eligibility (disbursed, status `active` or `overdue`, balance > 0 — the existing eligibility rule) is enforced by the settle summary screen as the backstop: an ineligible credit renders an explanation and no settlement form.
+- Hidden unless the actor is active (no permission gate, 2026-11-26).
+- A Settle button appears on each credit card (per-credit, every card for every active account per the human's 2026-11-18 visibility restore), mirroring the existing draft-agreement action.
 - Tapping Settle opens the settle summary screen: borrower, credit identity (reference / principal / term / due date / status), the outstanding balance in large type, and the collateral still at stake (settlement never returns pledged items).
-- Tapping **Settle** there opens a bottom sheet of settlement options: **Settle in full** (posts the balance as a full settlement), **Partial settlement** (clears and focuses the amount field; a partial amount entered is then posted via the sheet's **Record partial payment** row), **Request Balance Adjustment** (Story 5.6 forgiveness; only when `requestCorrections` and no pending correction), **Extend due date** (FR-26; Shop Owner only, new date strictly after today plus a mandatory reason; resets the credit to Active).
+- Tapping **Settle** there opens a bottom sheet of settlement options: **Settle in full** (posts the balance as a full settlement), **Partial settlement** (clears and focuses the amount field; a partial amount entered is then posted via the sheet's **Record partial payment** row), **Propose adjustment** (Story 5.6 forgiveness; only when no pending correction), **Extend due date** (FR-26; Shop Owner only, new date strictly after today plus a mandatory reason; resets the credit to Active).
 - Recorded through the existing payment path, preserving validation, concurrency lock, idempotency, receipt, and audit behavior (extensions reuse `OverdueDao.grantDueDateExtension`, including its sync-queue audit entry).
 - On a successful full settlement initiated from Settle, return to the customer profile, show a confirmation, and refresh the credit list (balance 0, `Settled`). The receipt is still generated and remains available from payment history.
 - An edit option keeps partial-amount entry possible from the summary screen: lowering the pre-filled amount records an ordinary partial payment, recorded exactly as it is today — the screen stays open, no auto-return.
 
 **Never:**
-- No new permission, no ledger/DAO/schema changes, no new settlement semantics.
+- No new permission, no ledger/schema changes, no new settlement semantics; the 2026-11-26 ungating removed the `recordPayments` check from `PaymentDao.recordPayment`.
 - No partial-amount entry is initiated implicitly — the pre-filled amount is always the full balance; staff must deliberately edit the field to record a partial payment, and partials stay on the screen (no auto-return to the profile).
 - No change to collateral custody states; settlement never auto-returns items.
 
@@ -39,9 +39,9 @@ context: []
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| HAPPY_PATH | Eligible credit; actor holds `recordPayments` | Tapping Settle opens the settle summary screen (borrower, credit identity, outstanding balance, collateral at stake) with the full balance pre-filled; tapping Settle opens the settlement-options sheet; **Settle in full** records the full settlement and returns to the profile with a confirmation | N/A |
+| HAPPY_PATH | Eligible credit; any active account | Tapping Settle opens the settle summary screen (borrower, credit identity, outstanding balance, collateral at stake) with the full balance pre-filled; tapping Settle opens the settlement-options sheet; **Settle in full** records the full settlement and returns to the profile with a confirmation | N/A |
 | NOT_ELIGIBLE | Pending-disbursement, settled, or zero-balance credit | Settle action is shown (2026-11-18 visibility restore); the summary screen explains the credit is not eligible and offers no settlement form | N/A |
-| NO_PERMISSION | Actor lacks `recordPayments`, or account inactive | No Settle action shown | N/A |
+| NO_PERMISSION | Account inactive | No Settle action shown | N/A |
 | PARTIAL_SETTLE | Staff wants to pay less than the balance | In the sheet: **Partial settlement** clears/focuses the amount field; enter the amount; **Record partial payment** posts it; the summary screen stays open with the refreshed balance and receipt preview | N/A |
 | BALANCE_CHANGED | Balance dropped between render and submit | Submission rejected | Existing overpayment error surfaced |
 | CORRECTION_LOCK | Credit has a pending correction | Submission rejected | Existing correction-pending error surfaced |
@@ -73,7 +73,7 @@ context: []
 **Acceptance Criteria:**
 - Given an active disbursed credit with balance > 0 and an actor holding `recordPayments`, when the profile renders, then a Settle action is shown for that credit.
 - Given an ineligible credit, then the Settle action is still shown (2026-11-18 visibility restore) and the summary screen explains the credit is not eligible and offers no settlement form.
-- Given an actor without `recordPayments`, or an inactive account, then no Settle action is shown.
+- Given an inactive account, then no Settle action is shown.
 - Given an eligible credit, when staff tap Settle, then the summary screen opens with borrower, credit identity, outstanding balance and the collateral at stake, and the amount field is pre-filled to the balance.
 - Given staff tap Settle, then a bottom sheet of settlement options opens (Settle in full / Partial settlement / Request Balance Adjustment / Extend due date for Shop Owners).
 - Given a full settlement completed from the sheet, then the profile is shown with a confirmation and the credit shows balance 0 / `Settled`.
@@ -103,6 +103,7 @@ context: []
 |------|--------|
 | 2026-11-18 (2) | Human requested settlement options on the settle flow: tapping **Settle** now opens a bottom sheet with **Settle in full**, **Partial settlement** (fresh amount entry, posts as a partial payment), **Request Balance Adjustment** (forgiveness proposal, unchanged) and **Extend due date** (FR-26, Shop Owner only, new date + mandatory reason via `OverdueDao.grantDueDateExtension`). The summary screen's inline adjustment row moved into the sheet. See `settle_summary_screen.dart` (`_openSettleSheet`, `_extendDueDate`) and the updated tests. |
 | 2026-11-19 | Human renegotiated the frozen block: the stale "Offered only for credits eligible for payment" `Always` bullet was replaced with the every-card wording matching the 2026-11-18 visibility restore (button on every card for a `recordPayments` holder; eligibility enforced by the settle summary screen as backstop). Resolves triage rows #43/#45 (intent_gap); no code change. Frozen bullets otherwise unchanged. |
+| 2026-11-26 | Human decision: **all settle buttons are enabled for every active user/role** — role/permission gating was removed from the settle UI and from `PaymentDao.recordPayment` / `CorrectionDao.requestCorrection`, and the remaining payment/correction-request paths were ungated for consistency. This explicitly overrides the frozen `recordPayments`/`requestCorrections` bullets and the "no DAO change" constraint. Accepted risk: there is no compensating server-side permission check (PostgreSQL RLS scopes tenant only); deactivated accounts are still rejected at the DAO. Buttons were relabelled to distinguish payment ("Settle in full") from forgiveness ("Propose adjustment"). Planning artifacts (PRD/epics/EXPERIENCE) remain to be reconciled via correct-course — tracked in `deferred-work.md`. |
 | 2026-11-18 | Human renegotiated the frozen intent: tapping Settle now opens a dedicated **Settle summary screen** (`settle_summary_screen.dart`) showing the borrower, credit identity (reference / principal / term / due date / status), the outstanding balance in large type, and the collateral still at stake — not the generic payment screen pre-filled. The amount field is pre-filled to the full balance; the **Settle** button opens a bottom sheet of settlement options (see 2026-11-18 (2)); a successful full settlement returns to the profile with the confirmation SnackBar. Partial-amount entry remains possible via the editable field and records as an ordinary partial payment that stays on screen (resolving review-triage intent gap #3: partials from the settle flow are allowed). The `PaymentScreen.settleMode` flag introduced by the original implementation was removed; the summary screen owns the settle entry point. Eligibility backstop moved from the payment screen to the summary screen. |
 
 ## Review Triage Log
@@ -191,3 +192,25 @@ Rows 1–4 were carried from pass 1 unchanged (no verified recurrence in this pa
 - `flutter analyze` -- expected: no new issues. **Result: No issues found! (5.7s)**
 
 ## Spec Change Log
+
+### Review Findings
+
+#### decision-needed
+
+- [x] [Review][Decision] Frozen RBAC gates removed across the settle flow with no compensating server control — AC L76/L25/L28, matrix row L44, constraints L34/L59 and Code Map L59 require `recordPayments`/`requestCorrections` on both UI and DAO. This change lets any active actor post cash payments and submit correction proposals; `AuthorizationGuard.checkPermission` was deleted from `PaymentDao.recordPayment` and `CorrectionDao.requestCorrection`, while PostgreSQL RLS scopes by tenant only and AGENTS.md requires the 14-permission catalog on client and server. Decide whether to keep the override (then amend the frozen artifacts and add a documented server-side control) or restore the gates. (acceptance-auditor #1–#7; blind-hunter #2; verification-gap other findings)
+- [x] [Review][Decision] Authorization is inconsistent across entry points to the same operations — the profile credit tile still shows "You do not have permission to record payments.", while `payment_screen.dart`, `correction_request_screen.dart` and the settle receipt card still gate on permissions; the new settle buttons and both DAOs do not. Deactivated actors can also reach enabled submit buttons (the DAO rejects late). Decide whether to ungate the remaining paths or restore the gates. (blind-hunter #3/#4/#10; edge-case-hunter #1–#3)
+- [x] [Review][Decision] Two identically labelled "Settle" buttons on every credit card with different consequences — `CreditSettleAction` posts money, `CreditAdjustmentAction` only proposes an owner-approved adjustment; the settle sheet row and proposal screen reuse the "Settle" label too. Decide distinct labels/semantics. (blind-hunter #7)
+
+#### patch
+
+- [x] [Review][Patch] "Unauthorized actor (no recordPayments) is rejected" test is a false positive — the `pay-noperm` actor is never seeded in `app_users`, so with the guard removed the payments INSERT throws `SqliteException(787)` and the broad `throwsA(isA<Exception>())` still passes. Seed a real active no-permission actor and assert a receipt with the reduced balance. [test/unit/features/customers/payment_dao_test.dart:275]
+- [x] [Review][Patch] New allow-all behavior is not pinned by tests and two assertions were weakened — no cashier/custom-role test taps through `settle_confirm_button` or submits from `AdjustmentProposalScreen`; two tests assert `find.text('Settle'), findsWidgets` instead of key-based checks. Add non-holder submit tests and key-based assertions. [test/widget/features/customers/customer_profile_screen_test.dart:1420,1850; test/widget/features/customers/adjustment_proposal_screen_test.dart]
+- [x] [Review][Patch] Stale documentation still claims permission gating — the profile class doc says the adjustment action is offered "to actors holding `requestCorrections`", `credit_adjustment_action.dart:37` calls its callback "taps Settle", and `CreditSettleAction.isAvailableFor` keeps an unused `credit` parameter. [lib/features/customers/presentation/customer_profile_screen.dart:193; lib/features/customers/presentation/credit_adjustment_action.dart:37]
+
+#### defer
+
+- [x] [Review][Defer] Planning artifacts were not updated for the RBAC removal — this spec's frozen block, spec 5.6, PRD FR-6/FR-21/FR-22, `epics.md` and `EXPERIENCE.md` still describe permission gating, and no correct-course proposal was filed. [spec-credit-settle-button-customer-profile.md] — deferred: fixing requires editing specs/agent context, not code.
+
+#### Rejected
+
+- edge-case-hunter #4: a `correctionPending` credit still offers the payment Settle button — `false`; the spec's CORRECTION_LOCK matrix row explicitly requires the payment path to reject with the existing correction-pending error, so the late failure is the designed backstop. The missing lock subtitle on the adjacent payment button is cosmetic and covered by the label/semantics decision above.

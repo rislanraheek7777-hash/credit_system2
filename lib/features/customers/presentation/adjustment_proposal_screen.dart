@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/errors/monetary_exceptions.dart';
 import 'package:credit_system/core/money/money.dart';
-import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
@@ -91,15 +90,10 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
   final TextEditingController _newBalanceController = TextEditingController();
   final TextEditingController _reasonController = TextEditingController();
 
-  /// Whether the actor may submit an adjustment proposal.
-  bool get _canRequestAdjustment =>
-      widget.currentUser.isActive &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.requestCorrections);
-
   /// Whether the credit is eligible for a new proposal (disbursed, active or
-  /// overdue, positive balance, no pending correction). Mirrors
-  /// `ReceiptService.isEligibleForPayment` and the DAO gate.
+  /// overdue, positive balance, no pending correction). Settlement/payment
+  /// recording remain eligible while a proposal is pending; only new proposals
+  /// are blocked while the correction lock is held.
   bool get _creditEligibleForAdjustment {
     final credit = _credit;
     if (credit == null) return false;
@@ -133,8 +127,10 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       _error = null;
     });
     try {
-      final credit =
-          await _creditDao.getCreditById(widget.shopId, widget.creditId);
+      final credit = await _creditDao.getCreditById(
+        widget.shopId,
+        widget.creditId,
+      );
       if (!mounted) return;
       setState(() {
         _credit = credit;
@@ -174,24 +170,6 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     }
   }
 
-  /// Whether the submit button must stay disabled because the current inputs
-  /// cannot produce a valid proposal. The reason is mirrored inline so a
-  /// blocked button always explains itself.
-  bool _submitBlocked(Credit credit) {
-    // An ineligible credit cannot be proposed against.
-    if (!_creditEligibleForAdjustment) return true;
-    if (_mode == AdjustmentInputMode.amountAndDirection) {
-      final amount = _parseAmount(_amountController.text);
-      if (amount == null) return true; // unparseable input
-      return _direction == CorrectionDao.directionCredit &&
-          amount.minorUnits > credit.balanceCents;
-    }
-    final desired = _parseMoneyAllowingZero(_newBalanceController.text);
-    if (desired == null) return true; // unparseable input
-    if (desired.minorUnits < 0) return true; // implied over-balance
-    return credit.balanceCents - desired.minorUnits == 0; // no-op delta
-  }
-
   /// A short human explanation for why submit is disabled, or null when the
   /// form is submittable.
   String? _blockedReason(Credit credit) {
@@ -203,19 +181,26 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     if (_mode == AdjustmentInputMode.amountAndDirection) {
       final amount = _parseAmount(_amountController.text);
       if (amount == null) return 'Enter a valid positive adjustment amount.';
-      return _direction == CorrectionDao.directionCredit &&
-              amount.minorUnits > credit.balanceCents
-          ? 'The forgiven amount cannot exceed the outstanding balance.'
-          : null;
+      if (_direction == CorrectionDao.directionCredit &&
+          amount.minorUnits > credit.balanceCents) {
+        return 'The forgiven amount cannot exceed the outstanding balance.';
+      }
+    } else {
+      final desired = _parseMoneyAllowingZero(_newBalanceController.text);
+      if (desired == null) return 'Enter a valid new effective balance.';
+      if (desired.minorUnits < 0) {
+        return 'The forgiven amount cannot exceed the outstanding balance.';
+      }
+      if (credit.balanceCents - desired.minorUnits == 0) {
+        return 'The desired balance equals the current outstanding balance.';
+      }
     }
-    final desired = _parseMoneyAllowingZero(_newBalanceController.text);
-    if (desired == null) return 'Enter a valid new effective balance.';
-    if (desired.minorUnits < 0) {
-      return 'The forgiven amount cannot exceed the outstanding balance.';
+    // The explanation is mandatory: mirror it inline so the button stays
+    // disabled (and explains why) until the staff member supplies one.
+    if (_reasonController.text.trim().isEmpty) {
+      return 'A mandatory business explanation is required.';
     }
-    return credit.balanceCents - desired.minorUnits == 0
-        ? 'The desired balance equals the current outstanding balance.'
-        : null;
+    return null;
   }
 
   Future<void> _submitAdjustment() async {
@@ -256,15 +241,15 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       }
       if (desired.minorUnits < 0) {
         setState(() {
-          _error =
-              'The forgiven amount cannot exceed the outstanding balance.';
+          _error = 'The forgiven amount cannot exceed the outstanding balance.';
         });
         return;
       }
       final delta = credit.balanceCents - desired.minorUnits;
       if (delta == 0) {
         setState(() {
-          _error = 'The desired balance equals the current outstanding '
+          _error =
+              'The desired balance equals the current outstanding '
               'balance — no adjustment is needed.';
         });
         return;
@@ -278,19 +263,11 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       }
     }
 
-    if (!_canRequestAdjustment) {
-      setState(() {
-        _error =
-            'You do not have the Request Corrections permission.';
-      });
-      return;
-    }
-
     if (!_creditEligibleForAdjustment) {
       setState(() {
         _error = credit.correctionPending
             ? 'A correction is already pending on this credit. Adjustment '
-                'requests are blocked until the Shop Owner decides it.'
+                  'requests are blocked until the Shop Owner decides it.'
             : 'This credit is not eligible for a balance adjustment.';
       });
       return;
@@ -299,8 +276,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     if (direction == CorrectionDao.directionCredit &&
         amount.minorUnits > credit.balanceCents) {
       setState(() {
-        _error =
-            'The forgiven amount cannot exceed the outstanding balance.';
+        _error = 'The forgiven amount cannot exceed the outstanding balance.';
       });
       return;
     }
@@ -355,15 +331,13 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final credit = _credit;
     if (credit == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Settle')),
+        appBar: AppBar(title: const Text('Propose adjustment')),
         body: Center(child: Text(_error ?? 'Credit not found')),
       );
     }
@@ -372,7 +346,9 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     final isAmountMode = _mode == AdjustmentInputMode.amountAndDirection;
     final amount = _parseAmount(_amountController.text);
     final desired = _parseMoneyAllowingZero(_newBalanceController.text);
-    final derivedDelta = desired == null ? null : credit.balanceCents - desired.minorUnits;
+    final derivedDelta = desired == null
+        ? null
+        : credit.balanceCents - desired.minorUnits;
 
     // Balance preview after the proposal would be approved, shown for both
     // directions in manual mode and always in derive mode.
@@ -385,7 +361,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       afterCents = desired.minorUnits;
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Settle')),
+      appBar: AppBar(title: const Text('Propose adjustment')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -473,7 +449,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                       title: const Text('Forgive part of the balance'),
                       subtitle: const Text(
                         'The credit balance decreases by the amount (partial '
-                        'forgiveness). Nothing posts until the Shop Owner approves.',
+                        'forgiveness). Nothing posts until an approver approves.',
                       ),
                       value: CorrectionDao.directionCredit,
                     ),
@@ -482,7 +458,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                       title: const Text('Increase the balance'),
                       subtitle: const Text(
                         'The credit balance increases by the amount (for example, '
-                        'an undercharge). Nothing posts until the Shop Owner approves.',
+                        'an undercharge). Nothing posts until an approver approves.',
                       ),
                       value: CorrectionDao.directionDebit,
                     ),
@@ -507,7 +483,9 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                       ? 'Max: ${balance.format()}'
                       : null,
                 ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onChanged: (_) => setState(() {}),
               ),
             ] else ...[
@@ -520,11 +498,14 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                 key: const Key('adjustment_new_balance_input'),
                 controller: _newBalanceController,
                 decoration: InputDecoration(
-                  labelText: 'Balance the credit should carry after approval (LKR)',
+                  labelText:
+                      'Balance the credit should carry after approval (LKR)',
                   hintText: 'e.g. 1,500.00 (0.00 forgives the whole balance)',
                   border: const OutlineInputBorder(),
                 ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
@@ -534,16 +515,18 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                 'higher one an increase (debit).',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
-              if (derivedDelta != null && desired != null && desired.minorUnits >= 0) ...[
+              if (derivedDelta != null &&
+                  desired != null &&
+                  desired.minorUnits >= 0) ...[
                 const SizedBox(height: 8),
                 Text(
                   key: const Key('adjustment_derived_delta_preview'),
                   derivedDelta == 0
                       ? 'Derived adjustment: none — the desired balance equals '
-                          'the current balance.'
+                            'the current balance.'
                       : 'Derived adjustment: '
-                          '${Money.fromCents(derivedDelta.abs()).format()} '
-                          '${derivedDelta > 0 ? 'forgiveness (credit)' : 'increase (debit)'}.',
+                            '${Money.fromCents(derivedDelta.abs()).format()} '
+                            '${derivedDelta > 0 ? 'forgiveness (credit)' : 'increase (debit)'}.',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ],
@@ -573,6 +556,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                 labelText: 'Why is this adjustment proposed?',
                 border: OutlineInputBorder(),
               ),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 20),
 
@@ -588,7 +572,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 key: const Key('submit_adjustment_button'),
-                onPressed: _isSubmitting || _submitBlocked(credit)
+                onPressed: (_isSubmitting || _blockedReason(credit) != null)
                     ? null
                     : _submitAdjustment,
                 icon: const Icon(Icons.send),
@@ -598,12 +582,12 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Submit for Shop Owner approval'),
+                    : const Text('Submit adjustment'),
               ),
             ),
             const SizedBox(height: 12),
             const Text(
-              'The proposal stays pending until the Shop Owner approves or '
+              'The proposal stays pending until an approver approves or '
               'rejects it. No adjustment posts to the ledger meanwhile, and '
               'payments on this credit are blocked until the decision.',
               style: TextStyle(fontSize: 12, color: Colors.grey),

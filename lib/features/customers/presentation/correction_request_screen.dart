@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/money/money.dart';
-import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
@@ -20,8 +19,8 @@ import 'package:uuid/uuid.dart';
 /// and activates the correction lock on the credit until a Shop Owner approves
 /// or rejects it.
 ///
-/// Only an actor holding [AppPermission.requestCorrections] may submit a
-/// request. The correction amount corresponds to the payment amount being
+/// Any active actor may submit a request — no role/permission gate. The
+/// correction amount corresponds to the payment amount being
 /// corrected, consistent with PRD FR-22 (a reversal adds back the reversed
 /// payment amount).
 class CorrectionRequestScreen extends StatefulWidget {
@@ -73,12 +72,6 @@ class _CorrectionRequestScreenState extends State<CorrectionRequestScreen> {
 
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _reasonController = TextEditingController();
-
-  /// Whether the actor may submit correction requests.
-  bool get _canRequestCorrection =>
-      widget.currentUser.isActive &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.requestCorrections);
 
   /// Whether the credit is eligible for a new correction request (not already
   /// correction-locked).
@@ -173,14 +166,6 @@ class _CorrectionRequestScreenState extends State<CorrectionRequestScreen> {
       return;
     }
 
-    if (!_canRequestCorrection) {
-      setState(() {
-        _error =
-            'You do not have the Request Corrections permission.';
-      });
-      return;
-    }
-
     if (!_creditEligibleForCorrection) {
       setState(() {
         _error =
@@ -258,8 +243,7 @@ class _CorrectionRequestScreenState extends State<CorrectionRequestScreen> {
     }
 
     final balance = Money.fromCents(credit.balanceCents);
-    final canSubmit =
-        _canRequestCorrection && _creditEligibleForCorrection && !_isSubmitting;
+    final canSubmit = _creditEligibleForCorrection && !_isSubmitting;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Request Correction')),
@@ -360,14 +344,7 @@ class _CorrectionRequestScreenState extends State<CorrectionRequestScreen> {
                     : const Text('Request Correction'),
               ),
             ),
-            if (!_canRequestCorrection) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'You do not have the Request Corrections permission.',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ],
-            if (_canRequestCorrection && !_creditEligibleForCorrection) ...[
+            if (!_creditEligibleForCorrection) ...[
               const SizedBox(height: 8),
               const Text(
                 'A correction is already pending on this credit.',

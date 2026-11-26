@@ -11,8 +11,8 @@ import '../../../../core/data/local/tables/payments_table.dart';
 import '../../../../core/data/local/tables/shops_table.dart';
 import '../../../../core/data/local/tables/sync_queue_table.dart';
 import '../../../../core/money/money.dart';
-import '../../../../core/permissions/app_permission.dart';
 import '../../../../core/permissions/authorization_guard.dart';
+
 import '../../../../features/auth/domain/models/app_user.dart';
 import '../../domain/models/credit.dart';
 import '../../domain/services/receipt_service.dart';
@@ -135,7 +135,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   /// Submits a correction request for a payment on [creditId].
   ///
   /// Steps:
-  /// 1. Authorization: actor must be active and hold `requestCorrections`.
+  /// 1. Authorization: actor must be active (no role/permission gate).
   /// 2. Input validation: idempotency key, credit id, amount and reason must be
   ///    present; amount must be positive.
   /// 3. Eligibility: the credit must exist in the actor's shop and must not
@@ -149,8 +149,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   ///
   /// Returns the requested [CreditCorrection].
   ///
-  /// Throws [PermissionDeniedException] when the actor is deactivated or does
-  /// not hold `requestCorrections`.
+  /// Throws [PermissionDeniedException] when the actor is deactivated.
   /// Throws [ArgumentError] when [idempotencyKey], [creditId], [reason] is
   /// blank, [amount] is not positive, [direction] is not 'debit' or
   /// 'credit', or a `credit`-direction proposal references a non-null
@@ -170,18 +169,12 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     required DateTime requestedAt,
     String direction = directionDebit,
   }) async {
-    // --- Authorization: require an active user with requestCorrections ---
+    // --- Authorization: require an active user (no role/permission gate) ---
     if (!actor.isActive) {
       throw const PermissionDeniedException(
         'Access denied: User account is deactivated.',
       );
     }
-    AuthorizationGuard.checkPermission(
-      isActive: actor.isActive,
-      effectivePermissions: actor.effectivePermissions,
-      permission: AppPermission.requestCorrections,
-      actionDescription: 'request a credit correction',
-    );
 
     // --- Input validation ---
     final key = idempotencyKey.trim();
@@ -482,19 +475,15 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   /// Shop Owner.
   /// Throws [ArgumentError] when [idempotencyKey] or [correctionId] is blank.
   /// Throws [StateError] when the correction does not exist in the actor's
-  /// shop, is not pending, or has already been decided.
+  /// shop, is not pending, has already been decided, was requested by the same
+  /// actor, or the approval would create an invalid balance/state.
   Future<CreditCorrection> approveCorrection({
     required AppUser actor,
     required String idempotencyKey,
     required String correctionId,
     required DateTime reviewedAt,
   }) async {
-    // --- Authorization: require an active Shop Owner ---
-    if (!actor.isActive) {
-      throw const PermissionDeniedException(
-        'Access denied: User account is deactivated.',
-      );
-    }
+    // --- Authorization: Shop Owner only (AD-6 / FR-6) ---
     AuthorizationGuard.checkOwnerAdministrativeAction(
       isActive: actor.isActive,
       actorRole: actor.role,
@@ -553,6 +542,14 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         throw StateError(
           'Cannot approve correction: correction ID "$correctionId" is not '
           'pending (current status: ${existing.status}).',
+        );
+      }
+
+      // --- Separation of duties: requester cannot approve own correction ---
+      if (correction.requestedByUserId == actor.id) {
+        throw StateError(
+          'Cannot approve correction: the requester cannot approve their own '
+          'correction request (correction ID "$correctionId").',
         );
       }
 
@@ -776,7 +773,8 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   /// Throws [ArgumentError] when [idempotencyKey], [correctionId] or
   /// [rejectionReason] is blank.
   /// Throws [StateError] when the correction does not exist in the actor's
-  /// shop, is not pending, or has already been decided.
+  /// shop, is not pending, has already been decided, or was requested by the
+  /// same actor.
   Future<CreditCorrection> rejectCorrection({
     required AppUser actor,
     required String idempotencyKey,
@@ -784,12 +782,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     required String rejectionReason,
     required DateTime reviewedAt,
   }) async {
-    // --- Authorization: require an active Shop Owner ---
-    if (!actor.isActive) {
-      throw const PermissionDeniedException(
-        'Access denied: User account is deactivated.',
-      );
-    }
+    // --- Authorization: Shop Owner only (AD-6 / FR-6) ---
     AuthorizationGuard.checkOwnerAdministrativeAction(
       isActive: actor.isActive,
       actorRole: actor.role,
@@ -856,6 +849,14 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         throw StateError(
           'Cannot reject correction: correction ID "$correctionId" is not '
           'pending (current status: ${existing.status}).',
+        );
+      }
+
+      // --- Separation of duties: requester cannot reject own correction ---
+      if (correction.requestedByUserId == actor.id) {
+        throw StateError(
+          'Cannot reject correction: the requester cannot reject their own '
+          'correction request (correction ID "$correctionId").',
         );
       }
 
@@ -998,8 +999,8 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   ///
   /// Returns the created [CreditLedgerEntry].
   ///
-  /// Throws [PermissionDeniedException] when the actor is deactivated or is
-  /// not a Shop Owner.
+  /// Throws [PermissionDeniedException] when the actor is not an active
+  /// Shop Owner.
   /// Throws [ArgumentError] when [idempotencyKey], [creditId] or [reason] is
   /// blank, when [amount] is not positive, or when [adjustmentType] is
   /// `compensating_debit`.
@@ -1015,12 +1016,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     required String reason,
     required DateTime recordedAt,
   }) async {
-    // --- Authorization: require an active Shop Owner ---
-    if (!actor.isActive) {
-      throw const PermissionDeniedException(
-        'Access denied: User account is deactivated.',
-      );
-    }
+    // --- Authorization: Shop Owner only (AD-6 / FR-6) ---
     AuthorizationGuard.checkOwnerAdministrativeAction(
       isActive: actor.isActive,
       actorRole: actor.role,

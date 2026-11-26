@@ -5,6 +5,7 @@ import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/data/local/connection/database_connection.dart';
 import 'package:credit_system/core/money/money.dart';
 import 'package:credit_system/core/permissions/app_permission.dart';
+import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:credit_system/features/customers/data/daos/payment_dao.dart';
@@ -272,7 +273,22 @@ void main() {
       );
     });
 
-    test('unauthorized actor (no recordPayments) is rejected', () async {
+    test('active actor without recordPayments can record a payment', () async {
+      // Seed the actor: without an app_users row the payments FK fails and a
+      // broad `throwsA(isA<Exception>())` would pass for the wrong reason.
+      await db.into(db.appUsers).insert(
+            AppUserEntry(
+              id: 'pay-noperm',
+              shopId: shopId,
+              username: 'paynoperm',
+              fullName: 'No Perm',
+              role: 'custom',
+              isActive: true,
+              sessionVersion: 1,
+              createdAt: DateTime.utc(2026, 10, 20),
+              updatedAt: DateTime.utc(2026, 10, 20),
+            ),
+          );
       final noPerm = AppUser(
         id: 'pay-noperm',
         shopId: shopId,
@@ -283,15 +299,30 @@ void main() {
         customPermissions: {AppPermission.viewCustomers},
       );
 
+      final receipt = await paymentDao.recordPayment(
+        actor: noPerm,
+        idempotencyKey: Uuid().v4(),
+        creditId: creditId,
+        amount: const Money(10000),
+        recordedAt: DateTime.utc(2026, 10, 22),
+      );
+
+      expect(receipt.amountCents, 10000);
+      expect(receipt.postBalanceCents, 490000);
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit?.balanceCents, 490000);
+    });
+
+    test('deactivated actor is still rejected', () async {
       await expectLater(
         paymentDao.recordPayment(
-          actor: noPerm,
+          actor: manager(isActive: false),
           idempotencyKey: Uuid().v4(),
           creditId: creditId,
           amount: const Money(10000),
           recordedAt: DateTime.utc(2026, 10, 22),
         ),
-        throwsA(isA<Exception>()),
+        throwsA(isA<PermissionDeniedException>()),
       );
     });
 

@@ -290,9 +290,13 @@ The codebase is structured into isolated, testable layers:
        13. `viewFinancialReports`
        14. `viewAuditLogs`
      - Adding, deleting, or altering permission semantics without a formal PRD amendment is prohibited.
+  2a. **v1 Non-Enforcing Toggle Exception (2026-11-26):**
+     - `recordPayments` and `requestCorrections` are retained in the catalog but are **non-enforcing**. Payment recording, payment-correction requests, and balance-adjustment proposals are permitted to every active account, on the client and in the local DAOs; only `isActive` is checked (`PermissionDeniedException` for deactivated accounts).
+     - Tenant isolation is unaffected and remains enforced on every query. Approval and governance actions (`approveCorrections`, Shop Owner extensions/closure, disbursement, collateral return, reports, audit) remain fully gated.
+     - **Accepted risk:** there is no compensating server-side permission check for these two actions in v1; PostgreSQL RLS scopes by tenant only. This is a recorded human decision, not an implementation drift.
   2. **Dual-Layer Authorization Enforcement:**
      - **Client (Presentation):** Riverpod typed selectors (e.g., `ref.watch(hasPermissionProvider(AppPermission.approveCorrections))`) declaratively disable or hide unauthorized buttons, tabs, and routes.
-     - **Server (Data / API):** The server and PostgreSQL Row-Level Security unconditionally enforce tenant isolation and permission requirements on every API request, export generation, image access, and database mutation. Client-side checks are treated strictly as presentation conveniences, never as security boundaries.
+     - **Server (Data / API):** The server and PostgreSQL Row-Level Security unconditionally enforce tenant isolation on every API request, export generation, image access, and database mutation, and enforce permission requirements for the 12 enforcing toggles. The two non-enforcing toggles are the documented v1 exception in rule 2a. Client-side checks are treated strictly as presentation conveniences, never as security boundaries.
   3. **Immediate Session Revocation (FR-5):**
      - User authentication tokens carry a server-validated `session_version` (or token identifier).
      - Deactivating an account or altering its permissions immediately increments the user's `session_version` on the server, causing all active sessions across counter terminals and browser tabs to fail subsequent requests with `401 Unauthorized` / `403 Forbidden`.
@@ -347,7 +351,7 @@ The codebase is structured into isolated, testable layers:
      - **Reconciliation of the local journal:** on connectivity, each `PendingServerAck` journal entry is appended to `audit_events` by the server-side audit writer (Story 1.3 / 1.8); a rejected entry is surfaced as `failed` with `lastError` and is never silently dropped; an entry is removed from the local journal only after server acknowledgement. A device lost before synchronization leaves a permanent gap, which FR-32's RPO does not cover; this is an accepted risk of the offline-first model.
   9. **Automated Verification Testing:**
      - Automated test suites verify:
-       - Denial of unauthorized actions across all 14 permission toggles.
+       - Denial of unauthorized actions across the 12 enforcing permission toggles; allow-all coverage for the two non-enforcing toggles (`recordPayments`, `requestCorrections`).
        - Complete rejection of cross-tenant access attempts (`403 Forbidden`).
        - Instant session termination upon account deactivation.
        - Rejection of database `UPDATE` and `DELETE` on `audit_events`.

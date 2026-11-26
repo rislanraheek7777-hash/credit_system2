@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/money/money.dart';
-import 'package:credit_system/core/permissions/app_permission.dart';
-import 'package:credit_system/core/permissions/authorization_guard.dart';
+
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
+import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
 import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:credit_system/features/customers/domain/models/credit.dart';
@@ -65,11 +65,11 @@ class _CorrectionAdjustmentScreenState
   CreditLedgerEntryType? _selectedAdjustmentType;
 
   /// Whether the actor may submit balance adjustments.
+  ///
+  /// Only active Shop Owners may execute direct balance adjustments. The DAO
+  /// re-validates owner authorization on every adjustment.
   bool get _canAdjustBalance =>
-      widget.currentUser.isActive &&
-      widget.currentUser.role == AppRole.shopOwner &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.approveCorrections);
+      widget.currentUser.isActive && widget.currentUser.role.isOwner;
 
   /// Whether the credit exists, is in this shop, and is not correction-locked.
   bool get _creditEligibleForAdjustment =>

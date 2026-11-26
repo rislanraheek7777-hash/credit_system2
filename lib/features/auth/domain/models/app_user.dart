@@ -19,8 +19,7 @@ class AppUserValidationException implements Exception {
 class DuplicateUserException implements Exception {
   final String message;
   const DuplicateUserException([
-    this.message =
-        'A user with the same email or phone number already exists in this shop.',
+    this.message = 'A user with the same username already exists in this shop.',
   ]);
 
   // Keep other call sites (shop creation, staff form) user-friendly too: they

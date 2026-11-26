@@ -29,7 +29,7 @@ This document provides the complete epic and story breakdown for **Credit Manage
 * **FR-3:** Configurable Currency Display (Presentation formatting decoupled from base ledger currency; default Sri Lankan Rupees `LKR`; base ledger currency locked post-transaction to prevent misrepresenting financial records).
 * **FR-4:** Strict Server-Side Tenant Isolation (RLS enforced across all queries, lookups, API routes, and database operations; zero cross-tenant leakage).
 * **FR-5:** Staff Account Administration & Immediate Session Revocation (Owner creates, activates, deactivates staff accounts; deactivation immediately increments `session_version` and revokes active terminal sessions).
-* **FR-6:** Granular 14-Permission RBAC Catalog (Explicit unmodifiable catalog: `registerCustomers`, `viewCustomers`, `viewSensitiveCustomerData`, `createCredits`, `confirmCreditDisbursement`, `recordPayments`, `viewAndReprintReceipts`, `viewOverdueCredits`, `recordCustomerNotes`, `requestCorrections`, `approveCorrections`, `confirmCollateralReturn`, `viewFinancialReports`, `viewAuditLogs`).
+* **FR-6:** Granular 14-Permission RBAC Catalog (Explicit unmodifiable catalog: `registerCustomers`, `viewCustomers`, `viewSensitiveCustomerData`, `createCredits`, `confirmCreditDisbursement`, `recordPayments`, `viewAndReprintReceipts`, `viewOverdueCredits`, `recordCustomerNotes`, `requestCorrections`, `approveCorrections`, `confirmCollateralReturn`, `viewFinancialReports`, `viewAuditLogs`). *(2026-11-26 amendment: `recordPayments` and `requestCorrections` remain in the catalog but no longer gate payment recording, correction requests, or balance-adjustment proposals — every active account may perform those actions.)*
 * **FR-7:** Restricted Platform Administrator Governance (Default-denied access to tenant customer PII and ledgers; emergency access requires explicit audited authorization).
 * **FR-8:** Reusable Customer Profile Onboarding (Mandatory KYC fields: Full Name, NIC Number, Contact Phone, Address, Customer Photo; reusable across multiple credits in current shop).
 * **FR-9:** Mandatory Customer Photo Capture & Exception Workflow (Camera capture or file upload with pre-save preview; strictly mandatory by default; exception requires documented reason and Shop Owner approval).
@@ -61,7 +61,7 @@ This document provides the complete epic and story breakdown for **Credit Manage
 
 * **FR-31 (NFR-1):** Append-Only, Tamper-Resistant Audit Trail (Mandatory logging across 14 critical event categories; immutable database trigger rejects `UPDATE` and `DELETE`; pre/post state JSON diffs; mandatory reasons; zero credential logging).
 * **FR-32 (NFR-2):** Data Backup, Disaster Recovery & Durability (Mandatory RPO $\le 15$ minutes, RTO $\le 4$ hours; continuous WAL archiving / Point-in-Time Recovery; S3/R2 object versioning; documented restore drill verification).
-* **FR-33 (NFR-3):** Automated Security & Integrity Verification Gates (Automated test suites verifying 100% rejection of cross-tenant access attempts and denial across all 14 RBAC permission toggles; mandatory CI merge gate).
+* **FR-33 (NFR-3):** Automated Security & Integrity Verification Gates (Automated test suites verifying 100% rejection of cross-tenant access attempts and denial across the 12 enforcing RBAC permission toggles — `recordPayments`/`requestCorrections` are non-enforcing in v1; mandatory CI merge gate).
 
 ---
 
@@ -72,7 +72,7 @@ This document provides the complete epic and story breakdown for **Credit Manage
 * **AD-3 (State Management):** Pure Dart Finite State Machines for decoupled Credit Lifecycle (`pendingDisbursement` $\rightarrow$ `active` $\rightarrow$ `overdue` $\rightarrow$ `settled`) and Collateral Custody (`inCustody` $\rightarrow$ `returned` $\rightarrow$ `exceptionHeld`). Overall workflow status derived dynamically. Riverpod `AsyncNotifier` application controllers with typed permission selectors and payment locks.
 * **AD-4 (Clean Architecture):** Feature-first modular organization across 9 business domains (`auth`, `shop`, `customers`, `collateral`, `credits`, `payments`, `overdue`, `reports`, `audit`) + `core/`. Inward dependency rule: `domain` (pure Dart, zero dependencies) $\leftarrow$ `data` & `presentation`.
 * **AD-5 (Image Storage Pipeline):** Client-side image compression (max 1600px, 150–300 KB target WebP/JPEG preserving gold hallmarks and serial numbers). Relational database stores metadata only. Sandboxed local storage (app documents on mobile/desktop, OPFS/IndexedDB on web) + private cloud object storage with short-lived ($\le 15$m) signed URLs.
-* **AD-6 (RBAC & Audit Immutability):** 14-permission catalog enforced on client and server. Immediate session revocation via server-validated `session_version`. PostgreSQL database trigger unconditionally blocks `UPDATE` and `DELETE` on `audit_events`.
+* **AD-6 (RBAC & Audit Immutability):** 14-permission catalog retained; 12 toggles enforced on client and server, with `recordPayments`/`requestCorrections` non-enforcing in v1 (2026-11-26). Immediate session revocation via server-validated `session_version`. PostgreSQL database trigger unconditionally blocks `UPDATE` and `DELETE` on `audit_events`.
 * **AD-7 (Test Pyramid & CI):** Risk-prioritized test suite (~70% pure Dart unit, ~20% integration with real PostgreSQL RLS, ~10% counter widget flows) automated via GitHub Actions as a mandatory merge gate.
 * **AD-8 (Disaster Recovery & PITR):** Mandatory RPO $\le 15$m, RTO $\le 4$h. Continuous WAL archiving for PITR, encrypted daily snapshots, S3/R2 object versioning, and documented restore drill verification.
 
@@ -203,7 +203,7 @@ Counter staff and Shop Owners can configure zero-interest credit agreements with
 **Epic 5: Payment Processing, Fixed-Point Ledgers & Receipt Snapshots**  
 Counter staff can record partial payments and full settlements with anti-overpayment validation ($Payment \le OutstandingBalance$); calculate exact balances using integer minor units and double-entry ledger formulas ($\text{Balance} = \text{Principal} - \sum\text{Payments} + \sum\text{Reversals} \pm \sum\text{Adjustments}$); execute atomic transactions with UUID idempotency keys and optimistic concurrency locks; generate immutable receipt snapshots with reprint watermarking (`*** REPRINT ***`); request payment corrections with automatic credit-scoped payment locks (`LockedForCorrection`); process Shop Owner approval/rejection with compensating reversal entries; propose and (Shop Owner) approve staff-initiated balance adjustments for partial forgiveness (Story 5.6); log all financial and reprint audit events; and satisfy all 7 financial verification scenarios.  
 * **FRs covered:** FR-21, FR-22, FR-23, FR-24, FR-31, FR-33  
-* **Architecture:** AD-1 (ACID transactions, offline sync queue), AD-2 (Money Value Object & cents ledger math), AD-3 (Payment lock), AD-4 (`features/payments`), UX-DR-5, UX-DR-6, UX-DR-7, AD-6 (Correction permissions & audit logging)
+* **Architecture:** AD-1 (ACID transactions, offline sync queue), AD-2 (Money Value Object & cents ledger math), AD-3 (Payment lock), AD-4 (`features/payments`), UX-DR-5, UX-DR-6, UX-DR-7, AD-6 (Approval-only correction permissions & audit logging; request-side toggles non-enforcing in v1)
 
 **Epic 6: Overdue Credit Governance, Extensions & Owner Decisions**  
 Shop Owners and authorized staff can identify delinquent credits automatically at the local midnight boundary (`Asia/Colombo`) strictly when outstanding balance > 0 (excluding fully settled credits); review overdue queues; record customer communication notes and promises to pay; grant Shop-Owner-only due date extensions with mandatory reasons, updating due dates and resetting dynamic status to `Active` while preserving complete immutable extension history; record structured administrative resolutions (`Under Review`, `Owner Settled / Written Off`, `Collateral Retained`) with zero automated collateral liquidation; log all overdue actions in the audit trail; and enforce `viewOverdueCredits` permission.  
@@ -529,7 +529,7 @@ So that terminated or compromised counter staff cannot perform unauthorized coun
 **Given** a counter terminal operating while disconnected from the network  
 **When** the terminal operates offline  
 **Then** the terminal permits only predefined safe counter operations (e.g. read-only cached customer search, queuing credit creation or payments as `PendingServerAck`)  
-**And** sensitive operations (staff administration, permission changes, financial reversals/corrections) strictly require online server authorization and are blocked while offline  
+**And** sensitive operations (staff administration, permission changes, financial reversal/correction **approvals**) strictly require online server authorization and are blocked while offline  
 **And** the system explicitly acknowledges that remote session revocation cannot be pushed to a disconnected terminal until it re-establishes network connectivity.
 
 * **Traceability:** FR-4, FR-5, FR-31 (Event #12), FR-33, AD-1, AD-4 (`features/auth`), AD-6
@@ -1069,7 +1069,7 @@ So that payments are posted accurately and overpayments are programmatically pre
 
 **Acceptance Criteria:**
 
-**Given** an authenticated user with `recordPayments` permission on the payment screen for a disbursed credit  
+**Given** any active authenticated user on the payment screen for a disbursed credit (2026-11-26: `recordPayments` no longer gates payment recording)  
 **When** staff enters a payment amount  
 **Then** the system validates that `Payment > 0.00` in integer minor units (Money VO).
 
@@ -1197,7 +1197,7 @@ So that typographical counter errors are corrected transparently without silent 
 **Acceptance Criteria:**
 
 **Given** a confirmed payment record containing an error (e.g. entered 35,000 instead of 3,500 LKR)  
-**When** Counter Staff with `requestCorrections` permission selects *Request Correction*  
+**When** any active Counter Staff account selects *Request Correction* (2026-11-26: `requestCorrections` no longer gates the request)  
 **Then** the system requires a mandatory, non-empty business explanation  
 **And** flags the transaction as `Correction Pending Approval`  
 **And** activates the correction lock on the credit (Story 5.3).
@@ -1237,7 +1237,7 @@ So that a customer who cannot pay in full can have part of their balance forgive
 
 **Acceptance Criteria:**
 
-**Given** an active disbursed credit with a positive outstanding balance and Counter Staff holding `requestCorrections` (or a Shop Owner)  
+**Given** an active disbursed credit with a positive outstanding balance and any active Counter Staff account (or a Shop Owner) — 2026-11-26: `requestCorrections` no longer gates the proposal  
 **When** the staff member selects *Request Balance Adjustment* on a credit card (customer profile) or from the payment/settlement screen  
 **Then** the system requires a mandatory, non-empty business explanation, an adjustment direction (`debit`/`credit`) and a positive amount in integer minor units, and records the proposal as `pending_approval`, activating the correction-pending lock on that credit.
 
@@ -1515,7 +1515,7 @@ So that shop operations are completely transparent, tamper-resistant, and verifi
 ### Story 7.4: Automated Security Verification & RBAC Boundary Test Gates
 
 As a Quality Assurance and Platform Security Engineer,  
-I want automated security test suites that attempt cross-tenant attacks and verify all 14 RBAC permission toggles, running as mandatory CI gates on every build,  
+I want automated security test suites that attempt cross-tenant attacks and verify the enforcing RBAC permission toggles (12 of 14 in v1), running as mandatory CI gates on every build,  
 So that no privilege escalation or cross-tenant data leakage vulnerability can escape into production.
 
 **Acceptance Criteria:**
@@ -1526,7 +1526,7 @@ So that no privilege escalation or cross-tenant data leakage vulnerability can e
 **And** 100% of unauthorized cross-tenant requests are rejected with `403 Forbidden` / `404 Not Found` (zero cross-tenant data leaks).
 
 **Given** the RBAC Denial Test Suite executing in CI  
-**When** tests iterate across all 14 granular permission toggles  
+**When** tests iterate across the 12 enforcing granular permission toggles (`recordPayments` and `requestCorrections` are non-enforcing in v1 per FR-6)  
 **Then** accounts lacking specific permissions are verified to be strictly blocked from unauthorized actions (e.g. approving corrections, viewing financial summaries, confirming collateral returns, viewing audit logs)  
 **And** attempting unauthorized operations logs an Event Category 14 security alert.
 

@@ -108,32 +108,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  /// Whether the actor may record payments.
-  bool get _canRecordPayment =>
-      widget.currentUser.isActive &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.recordPayments);
-
-  /// Whether the actor may request corrections (staff payment-correction or
-  /// Story 5.6 balance-adjustment proposals).
-  bool get _canRequestCorrection =>
-      widget.currentUser.isActive &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.requestCorrections);
-
   /// Whether the actor may review (approve/reject) corrections.
+  ///
+  /// Only active Shop Owners may approve or reject correction requests.
   bool get _canReviewCorrections =>
-      widget.currentUser.isActive &&
-      widget.currentUser.role == AppRole.shopOwner &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.approveCorrections);
+      widget.currentUser.isActive && widget.currentUser.role.isOwner;
 
   /// Whether the actor may adjust credit balances.
+  ///
+  /// Only active Shop Owners may execute direct balance adjustments.
   bool get _canAdjustBalance =>
-      widget.currentUser.isActive &&
-      widget.currentUser.role == AppRole.shopOwner &&
-      widget.currentUser.effectivePermissions
-          .contains(AppPermission.approveCorrections);
+      widget.currentUser.isActive && widget.currentUser.role.isOwner;
 
   /// Whether the credit is eligible for payment (disbursed, active/overdue,
   /// balance > 0).
@@ -366,7 +351,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
 
     final balance = Money.fromCents(credit.balanceCents);
-    final canPay = _creditEligibleForPayment && _canRecordPayment;
+    final canPay = _creditEligibleForPayment;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Record Payment')),
@@ -453,7 +438,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       : const Text('Record Payment'),
                 ),
               ),
-              if (_canRequestCorrection && !credit.correctionPending) ...[
+              if (!credit.correctionPending) ...[
                 const SizedBox(height: 16),
                 const Divider(),
                 const SizedBox(height: 12),
@@ -484,13 +469,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 'This credit is not eligible for payment recording.',
                 style: TextStyle(color: Colors.grey),
               ),
-            if (!canPay && _creditEligibleForPayment && !_canRecordPayment) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'You do not have the Record Payments permission.',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ],
             const SizedBox(height: 16),
             // Receipt preview (only after successful payment)
             if (_receipt != null) ...[
@@ -512,11 +490,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       Text('Type: ${_receipt!.paymentTypeLabel}'),
                       Text('Recorded At: ${_receipt!.recordedAtFormatted}'),
                       const SizedBox(height: 12),
-                      if (_canRequestCorrection) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            key: const Key('request_correction_button'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          key: const Key('request_correction_button'),
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -538,7 +515,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                      ],
                       if (_canReviewCorrections) ...[
                         SizedBox(
                           width: double.infinity,

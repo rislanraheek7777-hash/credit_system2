@@ -43,7 +43,9 @@ void main() {
 
   Future<void> fillSignupForm(
     WidgetTester tester, {
-    required String email,
+    String username = 'new.owner',
+    String? email,
+    String? phone,
     String name = 'New Owner',
   }) async {
     await tester.enterText(
@@ -51,9 +53,21 @@ void main() {
       name,
     );
     await tester.enterText(
-      find.byKey(const Key('signup_email_field')),
-      email,
+      find.byKey(const Key('signup_username_field')),
+      username,
     );
+    if (email != null) {
+      await tester.enterText(
+        find.byKey(const Key('signup_email_field')),
+        email,
+      );
+    }
+    if (phone != null) {
+      await tester.enterText(
+        find.byKey(const Key('signup_phone_field')),
+        phone,
+      );
+    }
     await tester.enterText(
       find.byKey(const Key('signup_password_field')),
       'Password123',
@@ -72,13 +86,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await fillSignupForm(tester, email: 'owner@example.com');
+    await fillSignupForm(tester, username: 'owner@example.com');
     await tester.tap(find.byKey(const Key('signup_button')));
     await tester.pumpAndSettle();
 
     expect(
       find.text(
-        'An account with this email or phone number already exists. Please log in instead.',
+        'An account with this username already exists. Please log in instead.',
       ),
       findsOneWidget,
     );
@@ -92,15 +106,41 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await fillSignupForm(tester, email: 'new-owner@example.com');
+    await fillSignupForm(
+      tester,
+      username: 'new.owner',
+      email: 'new-owner@example.com',
+    );
     await tester.tap(find.byKey(const Key('signup_button')));
     await tester.pumpAndSettle();
 
     final created = await userDao.getUserByLoginIdentifier(
       'default-shop',
-      'new-owner@example.com',
+      'new.owner',
     );
     expect(created, isNotNull);
+    expect(created!.email, 'new-owner@example.com');
+  });
+
+  testWidgets('signup succeeds with username only, without email or phone', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: SignupScreen(database: db)),
+    );
+    await tester.pumpAndSettle();
+
+    await fillSignupForm(tester, username: 'username.only');
+    await tester.tap(find.byKey(const Key('signup_button')));
+    await tester.pumpAndSettle();
+
+    final created = await userDao.getUserByLoginIdentifier(
+      'default-shop',
+      'username.only',
+    );
+    expect(created, isNotNull);
+    expect(created!.email, isNull);
+    expect(created.phone, isNull);
   });
 
   testWidgets('non-duplicate failures show a generic message without raw SQL details', (
@@ -124,5 +164,22 @@ void main() {
     expect(find.text('Signup failed. Please try again.'), findsOneWidget);
     expect(find.textContaining('SqliteException'), findsNothing);
     expect(find.textContaining('Causing statement'), findsNothing);
+  });
+
+  testWidgets('signup form scrolls instead of overflowing on a short screen', (
+    WidgetTester tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 400));
+
+    await tester.pumpWidget(
+      MaterialApp(home: SignupScreen(database: db)),
+    );
+    await tester.pumpAndSettle();
+
+    // Six fields plus the button cannot fit in this viewport; the form must
+    // scroll rather than report a bottom overflow error.
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('signup_button')), findsOneWidget);
   });
 }

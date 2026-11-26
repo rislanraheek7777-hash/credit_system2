@@ -376,13 +376,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         key: const Key('usernameField'),
                         controller: _usernameController,
                         decoration: const InputDecoration(
-                          labelText: 'Email or Phone Number',
-                          hintText: 'Enter your email or phone number',
+                          labelText: 'Username',
+                          hintText: 'Enter your username',
                           border: OutlineInputBorder(),
                         ),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Email or phone number is required';
+                            return 'Username is required';
                           }
                           return null;
                         },

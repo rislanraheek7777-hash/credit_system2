@@ -26,24 +26,6 @@ class CreditPaymentBlockedException implements Exception {
   String toString() => 'CreditPaymentBlockedException: $message';
 }
 
-/// Exception thrown when a payment is submitted against a credit that has a
-/// pending correction request (Story 5.3 AC-3, Story 5.5).
-///
-/// Payments are blocked until a Shop Owner approves or rejects the pending
-/// correction. The lock is enforced inside the payment transaction.
-class CreditCorrectionPendingException implements Exception {
-  /// Human-readable reason the payment was refused.
-  final String message;
-
-  const CreditCorrectionPendingException([
-    this.message =
-        'Payments cannot be recorded while a correction is pending on this credit.',
-  ]);
-
-  @override
-  String toString() => 'CreditCorrectionPendingException: $message';
-}
-
 /// Exception thrown when a cash disbursement confirmation is attempted on a
 /// credit that is not awaiting disbursement (Story 4.3, PRD FR-19).
 ///
@@ -90,7 +72,6 @@ class CreditTermReagreementException implements Exception {
   String toString() => 'CreditTermReagreementException: $message';
 }
 
-
 /// Status of a credit agreement.
 ///
 /// Story 2.5 displays the stored status; automated overdue evaluation
@@ -118,7 +99,11 @@ enum CreditStatus {
         return status;
       }
     }
-    throw ArgumentError.value(value, 'value', 'Invalid CreditStatus string representation');
+    throw ArgumentError.value(
+      value,
+      'value',
+      'Invalid CreditStatus string representation',
+    );
   }
 }
 
@@ -150,7 +135,11 @@ enum CreditType {
         return type;
       }
     }
-    throw ArgumentError.value(value, 'value', 'Invalid CreditType string representation');
+    throw ArgumentError.value(
+      value,
+      'value',
+      'Invalid CreditType string representation',
+    );
   }
 }
 
@@ -182,7 +171,11 @@ enum CreditWorkflowStatus {
         return status;
       }
     }
-    throw ArgumentError.value(value, 'value', 'Invalid CreditWorkflowStatus string representation');
+    throw ArgumentError.value(
+      value,
+      'value',
+      'Invalid CreditWorkflowStatus string representation',
+    );
   }
 }
 
@@ -253,9 +246,10 @@ class Credit {
   /// Mandatory reason recorded when an undisbursed agreement is cancelled.
   final String? cancellationReason;
 
-  /// Correction-pending flag. When true, payments on this credit are blocked
-  /// until a Shop Owner approves or rejects the pending correction
-  /// (Story 5.3 AC-3, Story 5.5).
+  /// Correction-pending flag. When true, new balance-adjustment proposals are
+  /// blocked until a Shop Owner approves or rejects the pending correction
+  /// (Story 5.3 AC-3, Story 5.5). Settlement/payment recording stays eligible
+  /// while a proposal is pending (2026-11-26 decision).
   final bool correctionPending;
 
   /// Type of this credit agreement: [CreditType.cash] when originated with a
@@ -282,20 +276,38 @@ class Credit {
     this.cancellationReason,
     this.correctionPending = false,
     this.creditType = CreditType.cash,
-  })  : dueDate = DateTime.fromMillisecondsSinceEpoch(dueDate.millisecondsSinceEpoch, isUtc: true),
-        createdAt = DateTime.fromMillisecondsSinceEpoch(createdAt.millisecondsSinceEpoch, isUtc: true),
-        settledAt = settledAt != null
-            ? DateTime.fromMillisecondsSinceEpoch(settledAt.millisecondsSinceEpoch, isUtc: true)
-            : null,
-        customDueDate = customDueDate != null
-            ? DateTime.fromMillisecondsSinceEpoch(customDueDate.millisecondsSinceEpoch, isUtc: true)
-            : null,
-        disbursedAt = disbursedAt != null
-            ? DateTime.fromMillisecondsSinceEpoch(disbursedAt.millisecondsSinceEpoch, isUtc: true)
-            : null,
-        cancelledAt = cancelledAt != null
-            ? DateTime.fromMillisecondsSinceEpoch(cancelledAt.millisecondsSinceEpoch, isUtc: true)
-            : null {
+  }) : dueDate = DateTime.fromMillisecondsSinceEpoch(
+         dueDate.millisecondsSinceEpoch,
+         isUtc: true,
+       ),
+       createdAt = DateTime.fromMillisecondsSinceEpoch(
+         createdAt.millisecondsSinceEpoch,
+         isUtc: true,
+       ),
+       settledAt = settledAt != null
+           ? DateTime.fromMillisecondsSinceEpoch(
+               settledAt.millisecondsSinceEpoch,
+               isUtc: true,
+             )
+           : null,
+       customDueDate = customDueDate != null
+           ? DateTime.fromMillisecondsSinceEpoch(
+               customDueDate.millisecondsSinceEpoch,
+               isUtc: true,
+             )
+           : null,
+       disbursedAt = disbursedAt != null
+           ? DateTime.fromMillisecondsSinceEpoch(
+               disbursedAt.millisecondsSinceEpoch,
+               isUtc: true,
+             )
+           : null,
+       cancelledAt = cancelledAt != null
+           ? DateTime.fromMillisecondsSinceEpoch(
+               cancelledAt.millisecondsSinceEpoch,
+               isUtc: true,
+             )
+           : null {
     // Runtime validation (replaces debug-only asserts; fires in all build modes).
     if (termPresetDays != null && ![30, 60, 90].contains(termPresetDays)) {
       throw CreditValidationException(
@@ -309,14 +321,17 @@ class Credit {
       throw CreditValidationException('balanceCents cannot be negative');
     }
     if (balanceCents > principalCents) {
-      throw CreditValidationException('balanceCents cannot exceed principalCents');
+      throw CreditValidationException(
+        'balanceCents cannot exceed principalCents',
+      );
     }
     if (status == CreditStatus.settled && settledAt == null) {
-      throw CreditValidationException('settled credits must have a settledAt timestamp');
+      throw CreditValidationException(
+        'settled credits must have a settledAt timestamp',
+      );
     }
     if (status == CreditStatus.cancelled &&
-        (cancelledAt == null ||
-            (cancellationReason ?? '').trim().isEmpty)) {
+        (cancelledAt == null || (cancellationReason ?? '').trim().isEmpty)) {
       throw CreditValidationException(
         'cancelled credits must have a cancelledAt timestamp and a reason',
       );
@@ -584,10 +599,7 @@ class Credit {
   ///
   /// Throws [CreditTermReagreementException] when the agreement is not
   /// awaiting disbursement or when both term forms are supplied.
-  Credit withAgreedTerm({
-    int? termPresetDays,
-    DateTime? customDueDate,
-  }) {
+  Credit withAgreedTerm({int? termPresetDays, DateTime? customDueDate}) {
     assertTermReagreementAllowed();
     if (termPresetDays != null && customDueDate != null) {
       throw CreditTermReagreementException(
@@ -695,24 +707,23 @@ class Credit {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        shopId,
-        customerId,
-        principalCents,
-        balanceCents,
-        status,
-        workflowStatus,
-        dueDate,
-        createdAt,
-        settledAt,
-        termPresetDays,
-        customDueDate,
-        disbursedAt,
-        disbursedByUserId,
-        cancelledAt,
-        cancellationReason,
-        correctionPending,
-        creditType,
-      );
+    id,
+    shopId,
+    customerId,
+    principalCents,
+    balanceCents,
+    status,
+    workflowStatus,
+    dueDate,
+    createdAt,
+    settledAt,
+    termPresetDays,
+    customDueDate,
+    disbursedAt,
+    disbursedByUserId,
+    cancelledAt,
+    cancellationReason,
+    correctionPending,
+    creditType,
+  );
 }
-

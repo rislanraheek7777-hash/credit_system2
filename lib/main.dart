@@ -486,9 +486,8 @@ class _MetricCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    softWrap: false,
+                    maxLines: 2,
+                    softWrap: true,
                     style: TextStyle(
                       fontSize: 13,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -501,9 +500,8 @@ class _MetricCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              softWrap: false,
+              maxLines: 2,
+              softWrap: true,
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
@@ -549,7 +547,7 @@ class _QuickActionCard extends StatelessWidget {
                 label,
                 textAlign: TextAlign.center,
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                softWrap: true,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

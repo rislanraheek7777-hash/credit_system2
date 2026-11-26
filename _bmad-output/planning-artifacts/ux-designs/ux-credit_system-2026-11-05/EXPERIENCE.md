@@ -30,7 +30,7 @@ Multi-surface: Flutter Web (counter terminal) + Flutter Mobile (camera capture, 
 | Collateral Handover | Customer profile → settled credit | Per-item verify & confirm return; partial pickup |
 | Overdue Review Queue | Dashboard (owner) | Badged list, filters, follow-up logging, extension, resolution |
 | Correction Request | Payment receipt | Submit correction with mandatory reason |
-| Balance Adjustment Proposal | Credit Details / settle flow | Staff (`requestCorrections`) proposes debit/credit adjustment with mandatory reason; posts only on Shop Owner approval (`approveCorrections`); payments locked on that credit while pending; owner may also execute directly |
+| Balance Adjustment Proposal | Credit Details / settle flow | Any active staff account proposes debit/credit adjustment with mandatory reason; posts only on Shop Owner approval (`approveCorrections`); payments locked on that credit while pending; owner may also execute directly |
 | Correction Approval Queue | Dashboard (owner) | Approve/reject with reason |
 | Shop Profile | Settings | Business identity, branding, timezone, currency format |
 | Staff Management | Settings (owner) | Accounts + 14 permission toggles |
@@ -46,7 +46,7 @@ Microcopy is concise, factual, and action-oriented. Use canonical glossary terms
 ## Component Patterns (behavioral)
 - **Search**: debounced 300ms, min 2 chars, shop-scoped; empty state with icon + text.
 - **Forms**: mandatory fields block submit; inline validation; pre-save photo preview with retake.
-- **Credit Details**: single-agreement "everything at a glance" surface. Balance hero (outstanding in mono, paid-progress bar vs principal, due-date pill with days remaining/overdue). Actions RBAC-gated: Record Payment (hidden/disabled when correction-pending lock active — lock banner shown instead), Confirm Disbursement (only in Pending Disbursement), Reprint Ticket, Correction Request, Balance Adjustment (staff-propose → owner-approve; blocked while an adjustment proposal is pending; owner may execute directly). Collateral section lists item receipts with per-item custody badge. Payment history is reverse-chronological with receipt #, actor, running balance; reversed entries shown struck-through with link to reversal. Follow-up notes (overdue) reverse-chronological with actor/timestamp. PII masked for unauthorized staff; no cross-tenant data. Entry points: customer profile, overdue queue, credit lists.
+- **Credit Details**: single-agreement "everything at a glance" surface. Balance hero (outstanding in mono, paid-progress bar vs principal, due-date pill with days remaining/overdue). Actions: Record Payment and Correction Request (available to every active account; Record Payment hidden/disabled when correction-pending lock active — lock banner shown instead), Confirm Disbursement (only in Pending Disbursement), Reprint Ticket, Balance Adjustment (any active staff proposes → owner approves; blocked while an adjustment proposal is pending; owner may execute directly). Collateral section lists item receipts with per-item custody badge. Payment history is reverse-chronological with receipt #, actor, running balance; reversed entries shown struck-through with link to reversal. Follow-up notes (overdue) reverse-chronological with actor/timestamp. PII masked for unauthorized staff; no cross-tenant data. Entry points: customer profile, overdue queue, credit lists.
 - **Multi-select credit**: explicit selection dialog when >1 actionable credit; single proceeds directly.
 - **Payment**: amount parses to Money; validates 0 < amount ≤ balance; shows new balance preview; idempotent submit disables button while in flight.
 - **Receipt**: generated after commit; PDF failure reported separately; reprint preserves original identity + reprint watermark.
@@ -110,7 +110,7 @@ Microcopy is concise, factual, and action-oriented. Use canonical glossary terms
 Local append-only queue records events first; server audit trail appended on sync; local not authoritative. Idempotency keys prevent duplicates on retry; server returns original receipt. Pending-disbursement agreements never auto-expire; non-destructive worklist surfaces them.
 
 ### Permission-Aware UI
-14 toggles drive visibility/actions. Unauthorized users see masked PII and no action buttons. Server-side enforcement; UI hides but never gates alone.
+14 toggles are retained; 12 drive visibility/actions. `recordPayments` and `requestCorrections` are non-enforcing in v1 (2026-11-26): payment recording, correction requests and adjustment proposals are offered to every active account. Unauthorized users still see masked PII and no action buttons for the enforcing permissions. Server-side enforcement covers tenant isolation and the 12 enforcing toggles; the two exceptions are a documented accepted risk, not UI-only enforcement.
 
 ### Receipts & Audit
 Immutable snapshots at payment confirmation capture shop profile, amounts, balances, timestamps, actor. Reprint adds `*** REPRINT ***` + reprint timestamp + audit entry. Audit trail append-only; no edit/delete even by owner/admin.

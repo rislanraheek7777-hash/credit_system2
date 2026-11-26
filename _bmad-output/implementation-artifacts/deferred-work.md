@@ -258,3 +258,12 @@
 - source_spec: `spec-signup-duplicate-account-error.md`
   summary: Signup login identifiers are case-sensitive, so `Owner@Example.com` and `owner@example.com` can both create accounts and neither resolves the other on login.
   evidence: Blind-hunter review of the signup duplicate fix. SQLite TEXT uses BINARY collation and `AppUsers.uniqueKeys` is `{shopId, username}` (`app_users_table.dart`); `UserDao.getUserByLoginIdentifier` compares raw strings. Fixing requires normalized identifiers plus a new unique index/schema migration, which is outside this bugfix's scope and not reversible without a migration decision.
+
+## Deferred from: code review of spec-credit-settle-button-customer-profile.md (2026-11-26)
+
+- Planning artifacts were not updated for the RBAC removal: the settle spec's frozen block, spec 5.6, PRD FR-6/FR-21/FR-22, `epics.md` and `EXPERIENCE.md` still describe `recordPayments`/`requestCorrections` gating, and no sprint change proposal was filed. Deferred: fixing requires editing specs/agent context, not code; needs a correct-course decision on whether the allow-all override is the new frozen intent.
+
+## Deferred from: code review of spec-5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness.md (2026-11-26)
+
+- Planning artifact reconciliation for 2026-11-26 permission/settle-policy changes remains incomplete. PRD/epics/architecture/EXPERIENCE/AGENTS and related specs still need reconciliation with the authoritative decision; `sprint-status.yaml` action items 108-112 remain open. Deferred: requires agent-context/spec/planning doc edits and PO/architect confirmation of authoritative policy, especially whether `approveCorrections` remains owner-only (code currently contradicts spec/proposal).
+- Profile settle flow removed from Customer Profile (scope/intent ambiguity) [customer_profile_screen.dart]. Deferred: decide later — human to confirm whether profile settle removal is intentional; if intentional reconcile spec/UX/AC, if not restore profile settle entry. Sources: acceptance-auditor, edge-case-hunter, blind-hunter.

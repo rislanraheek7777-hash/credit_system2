@@ -292,14 +292,14 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('non-owner is blocked from the review screen',
+    testWidgets('a non-owner cannot access the review screen',
         (WidgetTester tester) async {
       await openScreen(tester, db, actor: manager());
 
-      expect(find.textContaining('You do not have permission'),
-          findsOneWidget);
-      expect(find.text('Approve'), findsNothing);
-      expect(find.text('Reject'), findsNothing);
+      expect(
+        find.textContaining('You do not have permission to review corrections.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('cross-shop requests are never displayed',

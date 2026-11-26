@@ -9,7 +9,7 @@ import 'package:credit_system/features/shop/domain/models/shop_profile.dart';
 import 'package:credit_system/core/permissions/app_permission.dart';
 
 const String _duplicateAccountMessage =
-    'An account with this email or phone number already exists. Please log in instead.';
+    'An account with this username already exists. Please log in instead.';
 
 class SignupScreen extends StatefulWidget {
   /// Optional database injection for isolated widget tests. When omitted, the
@@ -27,6 +27,7 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -48,6 +49,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
@@ -67,17 +69,9 @@ class _SignupScreenState extends State<SignupScreen> {
 
     setState(() => _isLoading = true);
     try {
+      final username = _usernameController.text.trim();
       final email = _emailController.text.trim();
       final phone = _phoneController.text.trim();
-      if (email.isEmpty && phone.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Email or phone is required')),
-        );
-        setState(() => _isLoading = false);
-        return;
-      }
-      final isEmail = email.isNotEmpty;
-      final username = isEmail ? email : phone;
       final user = AppUser(
         id: const Uuid().v4(),
         shopId: 'default-shop',
@@ -124,7 +118,11 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Sign Up')),
-      body: Padding(
+      body: SingleChildScrollView(
+        // Six text fields plus a button exceed the available height on short
+        // screens (and when the on-screen keyboard is open). Letting the form
+        // scroll prevents a bottom overflow instead of clipping the button.
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
@@ -135,6 +133,21 @@ class _SignupScreenState extends State<SignupScreen> {
                 controller: _nameController,
                 decoration: const InputDecoration(labelText: 'Name'),
                 validator: (v) => v == null || v.trim().isEmpty ? 'Name is required' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const Key('signup_username_field'),
+                controller: _usernameController,
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  hintText: 'Enter your username',
+                ),
+                validator: (v) {
+                  final value = v?.trim() ?? '';
+                  if (value.isEmpty) return 'Username is required';
+                  if (value.length > 100) return 'Username must be 100 characters or fewer';
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
               TextFormField(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/data/local/connection/database_connection.dart';
 import 'package:credit_system/core/money/money.dart';
@@ -371,21 +371,22 @@ void main() {
       );
     });
 
-    testWidgets('DAO permission and lock errors block submission safely',
+    testWidgets('correction lock blocks submission safely for every actor',
         (WidgetTester tester) async {
-      // Cashier lacks requestCorrections: submit button disabled, no error key.
+      // Cashier lacks requestCorrections but the submit button is enabled:
+      // the permission gate was removed in favour of the DAO's active check.
       await openScreen(tester, db, actor: cashier());
 
       final cashierButton = tester.widget<ElevatedButton>(
         find.byKey(const Key('request_correction_button')),
       );
-      expect(cashierButton.onPressed == null, isTrue);
+      expect(cashierButton.onPressed, isNotNull);
       expect(
         find.textContaining('Request Corrections permission'),
-        findsOneWidget,
+        findsNothing,
       );
 
-      // No correction was created by the unauthorized actor.
+      // Nothing has been submitted yet.
       final corrections =
           await CorrectionDao(db).getCorrectionsByCredit(shopId, creditId);
       expect(corrections, isEmpty);
@@ -426,29 +427,24 @@ void main() {
       expect(find.byKey(const Key('correction_success_display')), findsNothing);
     });
 
-    testWidgets('unauthorized users cannot submit the request',
+    testWidgets('a cashier can submit the request',
         (WidgetTester tester) async {
       await openScreen(tester, db, actor: cashier());
 
       await tester.enterText(
         find.byKey(const Key('correction_reason_input')),
-        'Should not go through.',
+        'Cashier correction request.',
       );
       await tester.tap(find.byKey(const Key('request_correction_button')));
       await tester.pumpAndSettle();
 
-      // Disabled button does nothing; no error key and no success.
-      final cashierButton = tester.widget<ElevatedButton>(
-        find.byKey(const Key('request_correction_button')),
-      );
-      expect(cashierButton.onPressed == null, isTrue);
+      final outcome = await pumpUntilOutcome(tester);
+      expect(outcome, equals('success'));
       expect(find.byKey(const Key('correction_error_display')), findsNothing);
-      expect(find.byKey(const Key('correction_success_display')), findsNothing);
 
-      // No correction was created.
       final corrections =
           await CorrectionDao(db).getCorrectionsByCredit(shopId, creditId);
-      expect(corrections, isEmpty);
+      expect(corrections, hasLength(1));
     });
   });
 }

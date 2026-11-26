@@ -169,7 +169,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('a recordPayments-less actor is told why the tile is inert', (
+  testWidgets('a recordPayments-less actor can still open payment recording', (
     WidgetTester tester,
   ) async {
     final db = await seedTwoCredits(role: 'custom');
@@ -177,15 +177,15 @@ void main() {
     await tester.pumpWidget(profileFor(db, 'custom'));
     await tester.pumpAndSettle();
 
-    // Custom role holds no permissions; the tile gives feedback rather than
-    // navigating or dead-ending silently.
+    // Custom role holds no permissions; the tile still routes to the payment
+    // screen — the permission gate was removed for every active actor.
     await tester.tap(find.text('Credit credit-1...').first);
     await tester.pumpAndSettle();
 
-    expect(find.byType(PaymentScreen), findsNothing);
+    expect(find.byType(PaymentScreen), findsOneWidget);
     expect(
       find.text('You do not have permission to record payments.'),
-      findsOneWidget,
+      findsNothing,
     );
 
     await db.close();

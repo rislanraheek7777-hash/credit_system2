@@ -28,6 +28,8 @@ context: []
 - Debug logging is gated by `kDebugMode` and logs only the exception type, so SQL parameters (PII) never reach release logs.
 - Added stable keys to all signup fields and tests for duplicate, success, and generic-failure paths.
 
+**Follow-up (2026-11-26):** Signup now collects an explicit `Username` field and uses it as `app_users.username`; email and phone are optional contact details. The duplicate-account copy was updated to say "username" accordingly, and widget tests cover username-only signup. This keeps the login screen's "Username" label accurate.
+
 **Verification (2026-11-26):**
 - `flutter analyze` — 1 pre-existing unrelated warning (`customer_profile_screen.dart` unused import), no new issues.
 - `flutter test test/widget/features/auth/signup_screen_test.dart test/unit/features/auth/user_dao_test.dart` — 21 passed, 0 failed.

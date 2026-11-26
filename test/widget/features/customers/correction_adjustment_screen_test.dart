@@ -165,11 +165,13 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('non-owner cannot adjust balance',
+    testWidgets('a non-owner cannot adjust balance',
         (WidgetTester tester) async {
       await openScreen(tester, db, actor: manager());
-      expect(find.textContaining('You do not have permission'),
-          findsOneWidget);
+      expect(
+        find.textContaining('You do not have permission to adjust credit balances.'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('adjustment_submit_button')), findsNothing);
     });
 

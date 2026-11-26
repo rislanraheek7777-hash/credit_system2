@@ -6,6 +6,7 @@ import 'package:credit_system/core/data/local/connection/database_connection.dar
 import 'package:credit_system/core/money/money.dart';
 import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/core/permissions/authorization_guard.dart';
+
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
 import 'package:credit_system/features/customers/data/daos/payment_dao.dart';
@@ -24,133 +25,145 @@ const String paymentId = 'corr-pay-1111-1111-1111-111111111101';
 Future<void> seedData(AppDatabase db) async {
   final now = DateTime.utc(2026, 10, 20);
 
-  await db.into(db.shops).insert(
-    ShopEntry(
-      id: shopId,
-      name: 'Correction Test Shop',
-      currencyCode: 'LKR',
-      timezone: 'Asia/Colombo',
-      createdAt: now,
-      updatedAt: now,
-    ),
-  );
-  await db.into(db.shops).insert(
-    ShopEntry(
-      id: otherShopId,
-      name: 'Other Shop',
-      currencyCode: 'LKR',
-      timezone: 'Asia/Colombo',
-      createdAt: now,
-      updatedAt: now,
-    ),
-  );
+  await db
+      .into(db.shops)
+      .insert(
+        ShopEntry(
+          id: shopId,
+          name: 'Correction Test Shop',
+          currencyCode: 'LKR',
+          timezone: 'Asia/Colombo',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+  await db
+      .into(db.shops)
+      .insert(
+        ShopEntry(
+          id: otherShopId,
+          name: 'Other Shop',
+          currencyCode: 'LKR',
+          timezone: 'Asia/Colombo',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
 
   for (final user in [
     (id: ownerId, username: 'corr-owner', role: 'shop_owner'),
     (id: managerId, username: 'corr-mgr', role: 'manager'),
     (id: cashierId, username: 'corr-cash', role: 'cashier'),
   ]) {
-    await db.into(db.appUsers).insert(
-      AppUserEntry(
-        id: user.id,
-        shopId: shopId,
-        username: user.username,
-        fullName: user.username,
-        role: user.role,
-        isActive: true,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+    await db
+        .into(db.appUsers)
+        .insert(
+          AppUserEntry(
+            id: user.id,
+            shopId: shopId,
+            username: user.username,
+            fullName: user.username,
+            role: user.role,
+            isActive: true,
+            sessionVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
   }
 
-  await db.into(db.customers).insert(
-    CustomerEntry(
-      id: customerId,
-      shopId: shopId,
-      fullName: 'Correction Customer',
-      nic: '851234567V',
-      phone: '0771234567',
-      address: '1 Test St',
-      createdAt: now,
-      updatedAt: now,
-    ),
-  );
+  await db
+      .into(db.customers)
+      .insert(
+        CustomerEntry(
+          id: customerId,
+          shopId: shopId,
+          fullName: 'Correction Customer',
+          nic: '851234567V',
+          phone: '0771234567',
+          address: '1 Test St',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
 
   // A disbursed credit with principal 500000 (Rs. 5,000.00) and balance 300000,
   // after a payment of 200000 was recorded.
-  await db.into(db.credits).insert(
-    CreditsCompanion.insert(
-      id: creditId,
-      shopId: shopId,
-      customerId: customerId,
-      principalCents: 500000,
-      balanceCents: 300000,
-      status: const Value('active'),
-      workflowStatus: const Value('disbursed'),
-      termPresetDays: const Value(30),
-      dueDate: DateTime.utc(2026, 11, 20),
-      disbursedAt: Value(DateTime.utc(2026, 10, 21)),
-      disbursedByUserId: Value(ownerId),
-      createdAt: now,
-      correctionPending: const Value(false),
-    ),
-  );
+  await db
+      .into(db.credits)
+      .insert(
+        CreditsCompanion.insert(
+          id: creditId,
+          shopId: shopId,
+          customerId: customerId,
+          principalCents: 500000,
+          balanceCents: 300000,
+          status: const Value('active'),
+          workflowStatus: const Value('disbursed'),
+          termPresetDays: const Value(30),
+          dueDate: DateTime.utc(2026, 11, 20),
+          disbursedAt: Value(DateTime.utc(2026, 10, 21)),
+          disbursedByUserId: Value(ownerId),
+          createdAt: now,
+          correctionPending: const Value(false),
+        ),
+      );
 
   // The original (erroneous) payment of 200000.
-  await db.into(db.payments).insert(
-    PaymentsCompanion.insert(
-      id: paymentId,
-      shopId: shopId,
-      creditId: creditId,
-      receiptNumber: 'RCP-CORR-001',
-      amountCents: 200000,
-      preBalanceCents: 500000,
-      postBalanceCents: 300000,
-      paymentType: 'partial',
-      recordedAt: DateTime.utc(2026, 10, 21),
-      recordedByUserId: cashierId,
-      customerId: customerId,
-      customerName: 'Correction Customer',
-      customerNic: '851234567V',
-      shopName: 'Correction Test Shop',
-      idempotencyKey: 'idemp-orig-pay',
-    ),
-  );
+  await db
+      .into(db.payments)
+      .insert(
+        PaymentsCompanion.insert(
+          id: paymentId,
+          shopId: shopId,
+          creditId: creditId,
+          receiptNumber: 'RCP-CORR-001',
+          amountCents: 200000,
+          preBalanceCents: 500000,
+          postBalanceCents: 300000,
+          paymentType: 'partial',
+          recordedAt: DateTime.utc(2026, 10, 21),
+          recordedByUserId: cashierId,
+          customerId: customerId,
+          customerName: 'Correction Customer',
+          customerNic: '851234567V',
+          shopName: 'Correction Test Shop',
+          idempotencyKey: 'idemp-orig-pay',
+        ),
+      );
 }
 
 AppUser owner({bool isActive = true}) => AppUser(
-      id: ownerId,
-      shopId: shopId,
-      username: 'corr-owner',
-      fullName: 'Correction Owner',
-      role: AppRole.shopOwner,
-      isActive: isActive,
-    );
+  id: ownerId,
+  shopId: shopId,
+  username: 'corr-owner',
+  fullName: 'Correction Owner',
+  role: AppRole.shopOwner,
+  isActive: isActive,
+);
 
 AppUser manager({bool isActive = true}) => AppUser(
-      id: managerId,
-      shopId: shopId,
-      username: 'corr-mgr',
-      fullName: 'Correction Manager',
-      role: AppRole.manager,
-      isActive: isActive,
-    );
+  id: managerId,
+  shopId: shopId,
+  username: 'corr-mgr',
+  fullName: 'Correction Manager',
+  role: AppRole.manager,
+  isActive: isActive,
+);
 
 AppUser cashier({bool isActive = true}) => AppUser(
-      id: cashierId,
-      shopId: shopId,
-      username: 'corr-cash',
-      fullName: 'Correction Cashier',
-      role: AppRole.cashier,
-      isActive: isActive,
-    );
+  id: cashierId,
+  shopId: shopId,
+  username: 'corr-cash',
+  fullName: 'Correction Cashier',
+  role: AppRole.cashier,
+  isActive: isActive,
+);
 
 Future<Credit> currentCredit(AppDatabase db) async {
-  final entry = await (db.select(db.credits)
-        ..where((l) => l.id.equals(creditId) & l.shopId.equals(shopId)))
-      .getSingle();
+  final entry = await (db.select(
+    db.credits,
+  )..where((l) => l.id.equals(creditId) & l.shopId.equals(shopId))).getSingle();
   return Credit(
     id: entry.id,
     shopId: entry.shopId,
@@ -173,10 +186,12 @@ Future<Credit> currentCredit(AppDatabase db) async {
 }
 
 Future<List<QueryRow>> currentLedgerEntries(AppDatabase db) async {
-  return db.customSelect(
-    'SELECT entry_type, amount_cents, pre_balance_cents, post_balance_cents, reason, credit_id, correction_id, original_payment_id FROM credit_ledger_entries WHERE shop_id = ?',
-    variables: [Variable<String>(shopId)],
-  ).get();
+  return db
+      .customSelect(
+        'SELECT entry_type, amount_cents, pre_balance_cents, post_balance_cents, reason, credit_id, correction_id, original_payment_id FROM credit_ledger_entries WHERE shop_id = ?',
+        variables: [Variable<String>(shopId)],
+      )
+      .get();
 }
 
 void main() {
@@ -218,9 +233,12 @@ void main() {
       expect(credit.correctionPending, isTrue);
     });
 
-    test('cashier without requestCorrections cannot request a correction', () async {
-      expect(
-        () => correctionDao.requestCorrection(
+    test(
+      'cashier without requestCorrections can request a correction',
+      () async {
+        // Role/permission gating was removed from the settle flow: any active
+        // actor may submit a correction proposal.
+        final correction = await correctionDao.requestCorrection(
           actor: cashier(),
           idempotencyKey: const Uuid().v4(),
           creditId: creditId,
@@ -228,10 +246,16 @@ void main() {
           amount: Money.fromCents(1000),
           reason: 'Some reason.',
           requestedAt: DateTime.utc(2026, 10, 22),
-        ),
-        throwsA(isA<PermissionDeniedException>()),
-      );
-    });
+        );
+
+        expect(
+          correction.status,
+          equals(CreditCorrectionStatus.pendingApproval),
+        );
+        expect(correction.correctionAmountCents, equals(1000));
+        expect((await currentCredit(db)).correctionPending, isTrue);
+      },
+    );
 
     test('request requires a mandatory non-empty reason', () async {
       expect(
@@ -265,90 +289,101 @@ void main() {
 
     test('request on a credit in another shop is rejected', () async {
       expect(
-        () => correctionDao.requestCorrection(
+        () => correctionDao
+            .requestCorrection(
+              actor: manager(),
+              idempotencyKey: const Uuid().v4(),
+              creditId: creditId,
+              originalPaymentId: paymentId,
+              amount: Money.fromCents(1000),
+              reason: 'Some reason.',
+              requestedAt: DateTime.utc(2026, 10, 22),
+            )
+            .then((_) async {
+              // Use a manager from the other shop by creating a cross-shop actor.
+              final otherActor = AppUser(
+                id: 'corr-other-mgr',
+                shopId: otherShopId,
+                username: 'corr-other',
+                fullName: 'Other Manager',
+                role: AppRole.manager,
+                isActive: true,
+              );
+              return correctionDao.requestCorrection(
+                actor: otherActor,
+                idempotencyKey: const Uuid().v4(),
+                creditId: creditId,
+                originalPaymentId: paymentId,
+                amount: Money.fromCents(1000),
+                reason: 'Cross-shop attempt.',
+                requestedAt: DateTime.utc(2026, 10, 22),
+              );
+            }),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test(
+      'a second correction cannot be requested while one is pending',
+      () async {
+        await correctionDao.requestCorrection(
           actor: manager(),
           idempotencyKey: const Uuid().v4(),
           creditId: creditId,
           originalPaymentId: paymentId,
           amount: Money.fromCents(1000),
-          reason: 'Some reason.',
+          reason: 'First request.',
           requestedAt: DateTime.utc(2026, 10, 22),
-        ).then((_) async {
-          // Use a manager from the other shop by creating a cross-shop actor.
-          final otherActor = AppUser(
-            id: 'corr-other-mgr',
-            shopId: otherShopId,
-            username: 'corr-other',
-            fullName: 'Other Manager',
-            role: AppRole.manager,
-            isActive: true,
-          );
-          return correctionDao.requestCorrection(
-            actor: otherActor,
+        );
+
+        expect(
+          () => correctionDao.requestCorrection(
+            actor: manager(),
             idempotencyKey: const Uuid().v4(),
             creditId: creditId,
             originalPaymentId: paymentId,
-            amount: Money.fromCents(1000),
-            reason: 'Cross-shop attempt.',
+            amount: Money.fromCents(2000),
+            reason: 'Second request.',
             requestedAt: DateTime.utc(2026, 10, 22),
-          );
-        }),
-        throwsA(isA<StateError>()),
-      );
-    });
+          ),
+          throwsA(isA<StateError>()),
+        );
+      },
+    );
 
-    test('a second correction cannot be requested while one is pending', () async {
-      await correctionDao.requestCorrection(
-        actor: manager(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        originalPaymentId: paymentId,
-        amount: Money.fromCents(1000),
-        reason: 'First request.',
-        requestedAt: DateTime.utc(2026, 10, 22),
-      );
-
-      expect(
-        () => correctionDao.requestCorrection(
+    test(
+      'idempotent retry returns the same correction without duplicating',
+      () async {
+        final key = const Uuid().v4();
+        final first = await correctionDao.requestCorrection(
           actor: manager(),
-          idempotencyKey: const Uuid().v4(),
+          idempotencyKey: key,
           creditId: creditId,
           originalPaymentId: paymentId,
-          amount: Money.fromCents(2000),
-          reason: 'Second request.',
+          amount: Money.fromCents(1000),
+          reason: 'Idempotency test.',
           requestedAt: DateTime.utc(2026, 10, 22),
-        ),
-        throwsA(isA<StateError>()),
-      );
-    });
+        );
 
-    test('idempotent retry returns the same correction without duplicating', () async {
-      final key = const Uuid().v4();
-      final first = await correctionDao.requestCorrection(
-        actor: manager(),
-        idempotencyKey: key,
-        creditId: creditId,
-        originalPaymentId: paymentId,
-        amount: Money.fromCents(1000),
-        reason: 'Idempotency test.',
-        requestedAt: DateTime.utc(2026, 10, 22),
-      );
+        final second = await correctionDao.requestCorrection(
+          actor: manager(),
+          idempotencyKey: key,
+          creditId: creditId,
+          originalPaymentId: paymentId,
+          amount: Money.fromCents(999999),
+          reason: 'Different payload, same key.',
+          requestedAt: DateTime.utc(2026, 10, 22),
+        );
 
-      final second = await correctionDao.requestCorrection(
-        actor: manager(),
-        idempotencyKey: key,
-        creditId: creditId,
-        originalPaymentId: paymentId,
-        amount: Money.fromCents(999999),
-        reason: 'Different payload, same key.',
-        requestedAt: DateTime.utc(2026, 10, 22),
-      );
-
-      expect(second.id, equals(first.id));
-      expect(second.reason, equals('Idempotency test.'));
-      final corrections = await correctionDao.getCorrectionsByCredit(shopId, creditId);
-      expect(corrections.length, equals(1));
-    });
+        expect(second.id, equals(first.id));
+        expect(second.reason, equals('Idempotency test.'));
+        final corrections = await correctionDao.getCorrectionsByCredit(
+          shopId,
+          creditId,
+        );
+        expect(corrections.length, equals(1));
+      },
+    );
   });
 
   group('CorrectionDao - approveCorrection (Shop Owner only)', () {
@@ -366,14 +401,20 @@ void main() {
       final correction = await correctionDao.approveCorrection(
         actor: owner(),
         idempotencyKey: const Uuid().v4(),
-        correctionId: (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id,
+        correctionId: (await correctionDao.getCorrectionsByCredit(
+          shopId,
+          creditId,
+        )).first.id,
         reviewedAt: DateTime.utc(2026, 10, 23),
       );
 
       expect(correction.status, equals(CreditCorrectionStatus.approved));
       expect(correction.isApproved, isTrue);
       expect(correction.reviewedByUserId, equals(ownerId));
-      expect(correction.resultingBalanceCents, equals(500000)); // 300000 + 200000
+      expect(
+        correction.resultingBalanceCents,
+        equals(500000),
+      ); // 300000 + 200000
 
       // The correction lock is lifted.
       final credit = await currentCredit(db);
@@ -384,17 +425,29 @@ void main() {
       // balance increased by the full reversed amount (300000 + 200000 = 500000).
       final entries = await currentLedgerEntries(db);
       expect(entries, hasLength(1));
-      expect(entries.first.read<String>('entry_type'), equals('compensating_debit'));
+      expect(
+        entries.first.read<String>('entry_type'),
+        equals('compensating_debit'),
+      );
       expect(entries.first.read<int>('amount_cents'), equals(200000));
       expect(entries.first.read<int>('pre_balance_cents'), equals(300000));
       expect(entries.first.read<int>('post_balance_cents'), equals(500000));
       expect(entries.first.read<String>('credit_id'), equals(creditId));
-      expect(entries.first.read<String?>('original_payment_id'), equals(paymentId));
-      expect(entries.first.read<String?>('correction_id'), equals(correction.id));
-      expect(entries.first.read<String>('reason'), contains('Typographical error'));
+      expect(
+        entries.first.read<String?>('original_payment_id'),
+        equals(paymentId),
+      );
+      expect(
+        entries.first.read<String?>('correction_id'),
+        equals(correction.id),
+      );
+      expect(
+        entries.first.read<String>('reason'),
+        contains('Typographical error'),
+      );
     });
 
-    test('non-owner (manager) cannot approve a correction', () async {
+    test('a non-owner manager cannot approve a correction', () async {
       await correctionDao.requestCorrection(
         actor: manager(),
         idempotencyKey: const Uuid().v4(),
@@ -404,8 +457,10 @@ void main() {
         reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       expect(
         () => correctionDao.approveCorrection(
@@ -415,6 +470,58 @@ void main() {
           reviewedAt: DateTime.utc(2026, 10, 23),
         ),
         throwsA(isA<PermissionDeniedException>()),
+      );
+    });
+
+    test('a deactivated owner cannot approve a correction', () async {
+      await correctionDao.requestCorrection(
+        actor: manager(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        originalPaymentId: paymentId,
+        amount: Money.fromCents(1000),
+        reason: 'Some reason.',
+        requestedAt: DateTime.utc(2026, 10, 22),
+      );
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
+
+      expect(
+        () => correctionDao.approveCorrection(
+          actor: owner(isActive: false),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        ),
+        throwsA(isA<PermissionDeniedException>()),
+      );
+    });
+
+    test('requester cannot approve their own correction', () async {
+      await correctionDao.requestCorrection(
+        actor: owner(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        originalPaymentId: paymentId,
+        amount: Money.fromCents(1000),
+        reason: 'Owner requested.',
+        requestedAt: DateTime.utc(2026, 10, 22),
+      );
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
+
+      expect(
+        () => correctionDao.approveCorrection(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        ),
+        throwsA(isA<StateError>()),
       );
     });
 
@@ -428,8 +535,10 @@ void main() {
         reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       await correctionDao.approveCorrection(
         actor: owner(),
@@ -465,8 +574,10 @@ void main() {
         reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       final otherOwner = AppUser(
         id: 'corr-other-owner',
@@ -490,39 +601,44 @@ void main() {
   });
 
   group('CorrectionDao - rejectCorrection (Shop Owner only)', () {
-    test('owner can reject a pending correction; balance unchanged, lock lifted', () async {
-      await correctionDao.requestCorrection(
-        actor: manager(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        originalPaymentId: paymentId,
-        amount: Money.fromCents(200000),
-        reason: 'Invalid request.',
-        requestedAt: DateTime.utc(2026, 10, 22),
-      );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
-      final balanceBefore = (await currentCredit(db)).balanceCents;
+    test(
+      'owner can reject a pending correction; balance unchanged, lock lifted',
+      () async {
+        await correctionDao.requestCorrection(
+          actor: manager(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          originalPaymentId: paymentId,
+          amount: Money.fromCents(200000),
+          reason: 'Invalid request.',
+          requestedAt: DateTime.utc(2026, 10, 22),
+        );
+        final correctionId = (await correctionDao.getCorrectionsByCredit(
+          shopId,
+          creditId,
+        )).first.id;
+        final balanceBefore = (await currentCredit(db)).balanceCents;
 
-      final correction = await correctionDao.rejectCorrection(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        correctionId: correctionId,
-        rejectionReason: 'Not a genuine error.',
-        reviewedAt: DateTime.utc(2026, 10, 23),
-      );
+        final correction = await correctionDao.rejectCorrection(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          rejectionReason: 'Not a genuine error.',
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      expect(correction.status, equals(CreditCorrectionStatus.rejected));
-      expect(correction.isRejected, isTrue);
-      expect(correction.rejectionReason, equals('Not a genuine error.'));
-      expect(correction.reviewedByUserId, equals(ownerId));
+        expect(correction.status, equals(CreditCorrectionStatus.rejected));
+        expect(correction.isRejected, isTrue);
+        expect(correction.rejectionReason, equals('Not a genuine error.'));
+        expect(correction.reviewedByUserId, equals(ownerId));
 
-      // Rejection leaves the balance unchanged.
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(balanceBefore));
-      // The lock is lifted.
-      expect(credit.correctionPending, isFalse);
-    });
+        // Rejection leaves the balance unchanged.
+        final credit = await currentCredit(db);
+        expect(credit.balanceCents, equals(balanceBefore));
+        // The lock is lifted.
+        expect(credit.correctionPending, isFalse);
+      },
+    );
 
     test('rejection creates no ledger entry', () async {
       await correctionDao.requestCorrection(
@@ -534,8 +650,10 @@ void main() {
         reason: 'Invalid request.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       await correctionDao.rejectCorrection(
         actor: owner(),
@@ -560,8 +678,10 @@ void main() {
         reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       expect(
         () => correctionDao.rejectCorrection(
@@ -575,7 +695,7 @@ void main() {
       );
     });
 
-    test('non-owner cannot reject a correction', () async {
+    test('a non-owner manager cannot reject a correction', () async {
       await correctionDao.requestCorrection(
         actor: manager(),
         idempotencyKey: const Uuid().v4(),
@@ -585,8 +705,10 @@ void main() {
         reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       expect(
         () => correctionDao.rejectCorrection(
@@ -599,70 +721,133 @@ void main() {
         throwsA(isA<PermissionDeniedException>()),
       );
     });
-  });
 
-  group('CorrectionDao - correction lock blocks payments', () {
-    test('payment is blocked while a correction is pending', () async {
+    test('a deactivated owner cannot reject a correction', () async {
       await correctionDao.requestCorrection(
         actor: manager(),
         idempotencyKey: const Uuid().v4(),
         creditId: creditId,
         originalPaymentId: paymentId,
         amount: Money.fromCents(1000),
-        reason: 'Pending correction.',
+        reason: 'Some reason.',
         requestedAt: DateTime.utc(2026, 10, 22),
       );
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
 
       expect(
-        () => paymentDao.recordPayment(
+        () => correctionDao.rejectCorrection(
+          actor: owner(isActive: false),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          rejectionReason: 'Not allowed.',
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        ),
+        throwsA(isA<PermissionDeniedException>()),
+      );
+    });
+
+    test('requester cannot reject their own correction', () async {
+      await correctionDao.requestCorrection(
+        actor: owner(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        originalPaymentId: paymentId,
+        amount: Money.fromCents(1000),
+        reason: 'Owner requested.',
+        requestedAt: DateTime.utc(2026, 10, 22),
+      );
+      final correctionId = (await correctionDao.getCorrectionsByCredit(
+        shopId,
+        creditId,
+      )).first.id;
+
+      expect(
+        () => correctionDao.rejectCorrection(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          rejectionReason: 'No.',
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+
+  group('CorrectionDao - correction lock and settlement', () {
+    test(
+      'payment is allowed while a correction is pending (settlement permitted)',
+      () async {
+        await correctionDao.requestCorrection(
+          actor: manager(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          originalPaymentId: paymentId,
+          amount: Money.fromCents(1000),
+          reason: 'Pending correction.',
+          requestedAt: DateTime.utc(2026, 10, 22),
+        );
+
+        expect((await currentCredit(db)).correctionPending, isTrue);
+
+        // Settlement is permitted while the correction proposal is pending.
+        final receipt = await paymentDao.recordPayment(
           actor: cashier(),
           idempotencyKey: const Uuid().v4(),
           creditId: creditId,
           amount: Money.fromCents(5000),
           recordedAt: DateTime.utc(2026, 10, 23),
-        ),
-        throwsA(isA<CreditCorrectionPendingException>()),
-      );
+        );
+        expect(receipt.amountCents, equals(5000));
 
-      // The credit balance is unchanged by the blocked payment attempt.
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(300000));
-    });
+        final credit = await currentCredit(db);
+        expect(credit.correctionPending, isTrue);
+        expect(credit.balanceCents, equals(295000));
+      },
+    );
 
-    test('payment is allowed once the correction is rejected (lock lifted)', () async {
-      await correctionDao.requestCorrection(
-        actor: manager(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        originalPaymentId: paymentId,
-        amount: Money.fromCents(1000),
-        reason: 'Pending correction.',
-        requestedAt: DateTime.utc(2026, 10, 22),
-      );
-      final correctionId =
-          (await correctionDao.getCorrectionsByCredit(shopId, creditId)).first.id;
-      await correctionDao.rejectCorrection(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        correctionId: correctionId,
-        rejectionReason: 'Not allowed.',
-        reviewedAt: DateTime.utc(2026, 10, 23),
-      );
+    test(
+      'payment is allowed once the correction is rejected (lock lifted)',
+      () async {
+        await correctionDao.requestCorrection(
+          actor: manager(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          originalPaymentId: paymentId,
+          amount: Money.fromCents(1000),
+          reason: 'Pending correction.',
+          requestedAt: DateTime.utc(2026, 10, 22),
+        );
+        final correctionId = (await correctionDao.getCorrectionsByCredit(
+          shopId,
+          creditId,
+        )).first.id;
+        await correctionDao.rejectCorrection(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          correctionId: correctionId,
+          rejectionReason: 'Not allowed.',
+          reviewedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      // After rejection the lock is lifted and a payment can be recorded.
-      final receipt = await paymentDao.recordPayment(
-        actor: cashier(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(5000),
-        recordedAt: DateTime.utc(2026, 10, 23),
-      );
-      expect(receipt.amountCents, equals(5000));
+        // After rejection the lock is lifted and a payment can be recorded.
+        final receipt = await paymentDao.recordPayment(
+          actor: cashier(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(5000),
+          recordedAt: DateTime.utc(2026, 10, 23),
+        );
+        expect(receipt.amountCents, equals(5000));
 
-      final credit = await currentCredit(db);
-      expect(credit.correctionPending, isFalse);
-      expect(credit.balanceCents, equals(295000));
-    });
+        final credit = await currentCredit(db);
+        expect(credit.correctionPending, isFalse);
+        expect(credit.balanceCents, equals(295000));
+      },
+    );
   });
 
   group('CorrectionDao - queries', () {
@@ -677,7 +862,8 @@ void main() {
         requestedAt: DateTime.utc(2026, 10, 22),
       );
       final pending = await correctionDao.getCorrectionsByStatus(
-        shopId, 'pending_approval',
+        shopId,
+        'pending_approval',
       );
       expect(pending.length, equals(1));
     });
@@ -693,8 +879,10 @@ void main() {
         requestedAt: DateTime.utc(2026, 10, 22),
       );
 
-      final otherShopCorrections =
-          await correctionDao.getCorrectionsByCredit(otherShopId, creditId);
+      final otherShopCorrections = await correctionDao.getCorrectionsByCredit(
+        otherShopId,
+        creditId,
+      );
       expect(otherShopCorrections.isEmpty, isTrue);
     });
   });
@@ -724,7 +912,10 @@ void main() {
 
       final entries = await currentLedgerEntries(db);
       expect(entries, hasLength(1));
-      expect(entries.first.read<String>('entry_type'), equals('adjustment_debit'));
+      expect(
+        entries.first.read<String>('entry_type'),
+        equals('adjustment_debit'),
+      );
       expect(entries.first.read<int>('amount_cents'), equals(50000));
       expect(entries.first.read<int>('post_balance_cents'), equals(350000));
     });
@@ -748,48 +939,69 @@ void main() {
       expect(credit.balanceCents, equals(250000));
     });
 
-    test('a full-balance credit adjustment settles the credit atomically', () async {
-      final entry = await correctionDao.adjustBalance(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(300000),
-        adjustmentType: CreditLedgerEntryType.adjustmentCredit,
-        reason: 'Insolvent customer; forgive the whole balance.',
-        recordedAt: DateTime.utc(2026, 10, 23),
-      );
+    test(
+      'a full-balance credit adjustment settles the credit atomically',
+      () async {
+        final entry = await correctionDao.adjustBalance(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(300000),
+          adjustmentType: CreditLedgerEntryType.adjustmentCredit,
+          reason: 'Insolvent customer; forgive the whole balance.',
+          recordedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      expect(entry.postBalanceCents, equals(0));
+        expect(entry.postBalanceCents, equals(0));
 
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(0));
-      expect(credit.status, equals(CreditStatus.settled));
-      expect(credit.settledAt, isNotNull);
-      expect(credit.workflowStatus, equals(CreditWorkflowStatus.disbursed));
-    });
+        final credit = await currentCredit(db);
+        expect(credit.balanceCents, equals(0));
+        expect(credit.status, equals(CreditStatus.settled));
+        expect(credit.settledAt, isNotNull);
+        expect(credit.workflowStatus, equals(CreditWorkflowStatus.disbursed));
+      },
+    );
 
-    test('a debit adjustment raises the balance and keeps the credit active', () async {
-      final entry = await correctionDao.adjustBalance(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(150000),
-        adjustmentType: CreditLedgerEntryType.adjustmentDebit,
-        reason: 'Undercharged at disbursement.',
-        recordedAt: DateTime.utc(2026, 10, 23),
-      );
+    test(
+      'a debit adjustment raises the balance and keeps the credit active',
+      () async {
+        final entry = await correctionDao.adjustBalance(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(150000),
+          adjustmentType: CreditLedgerEntryType.adjustmentDebit,
+          reason: 'Undercharged at disbursement.',
+          recordedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      expect(entry.postBalanceCents, equals(450000));
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(450000));
-      expect(credit.status, equals(CreditStatus.active));
-      expect(credit.settledAt, isNull);
-    });
+        expect(entry.postBalanceCents, equals(450000));
+        final credit = await currentCredit(db);
+        expect(credit.balanceCents, equals(450000));
+        expect(credit.status, equals(CreditStatus.active));
+        expect(credit.settledAt, isNull);
+      },
+    );
 
-    test('non-owner cannot adjust balance', () async {
+    test('a non-owner manager cannot adjust balance', () async {
       expect(
         () => correctionDao.adjustBalance(
           actor: manager(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(50000),
+          adjustmentType: CreditLedgerEntryType.adjustmentDebit,
+          reason: 'Some reason.',
+          recordedAt: DateTime.utc(2026, 10, 23),
+        ),
+        throwsA(isA<PermissionDeniedException>()),
+      );
+    });
+
+    test('a deactivated owner cannot adjust balance', () async {
+      expect(
+        () => correctionDao.adjustBalance(
+          actor: owner(isActive: false),
           idempotencyKey: const Uuid().v4(),
           creditId: creditId,
           amount: Money.fromCents(50000),
@@ -885,26 +1097,32 @@ void main() {
       expect(credit.balanceCents, equals(300000));
     });
 
-    test('ledger entry and credit balance agree after successful adjustment', () async {
-      await correctionDao.adjustBalance(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(25000),
-        adjustmentType: CreditLedgerEntryType.adjustmentDebit,
-        reason: 'Concession.',
-        recordedAt: DateTime.utc(2026, 10, 23),
-      );
+    test(
+      'ledger entry and credit balance agree after successful adjustment',
+      () async {
+        await correctionDao.adjustBalance(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(25000),
+          adjustmentType: CreditLedgerEntryType.adjustmentDebit,
+          reason: 'Concession.',
+          recordedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(325000));
+        final credit = await currentCredit(db);
+        expect(credit.balanceCents, equals(325000));
 
-      final entries = await currentLedgerEntries(db);
-      expect(entries, hasLength(1));
-      expect(entries.first.read<int>('pre_balance_cents'), equals(300000));
-      expect(entries.first.read<int>('post_balance_cents'), equals(325000));
-      expect(entries.first.read<int>('post_balance_cents'), equals(credit.balanceCents));
-    });
+        final entries = await currentLedgerEntries(db);
+        expect(entries, hasLength(1));
+        expect(entries.first.read<int>('pre_balance_cents'), equals(300000));
+        expect(entries.first.read<int>('post_balance_cents'), equals(325000));
+        expect(
+          entries.first.read<int>('post_balance_cents'),
+          equals(credit.balanceCents),
+        );
+      },
+    );
 
     test('ledger entry, balance, sync journal and audit event roll back on failure', () async {
       await db.customStatement('''
@@ -972,40 +1190,45 @@ void main() {
       expect(entries, hasLength(1));
     });
 
-    test('original payment records and previous ledger entries remain unchanged', () async {
-      await correctionDao.adjustBalance(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(50000),
-        adjustmentType: CreditLedgerEntryType.adjustmentDebit,
-        reason: 'First adjustment.',
-        recordedAt: DateTime.utc(2026, 10, 23),
-      );
+    test(
+      'original payment records and previous ledger entries remain unchanged',
+      () async {
+        await correctionDao.adjustBalance(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(50000),
+          adjustmentType: CreditLedgerEntryType.adjustmentDebit,
+          reason: 'First adjustment.',
+          recordedAt: DateTime.utc(2026, 10, 23),
+        );
 
-      final payment = await (db.select(db.payments)
-            ..where((p) => p.id.equals(paymentId) & p.shopId.equals(shopId)))
-          .getSingle();
-      expect(payment.amountCents, equals(200000));
+        final payment =
+            await (db.select(db.payments)..where(
+                  (p) => p.id.equals(paymentId) & p.shopId.equals(shopId),
+                ))
+                .getSingle();
+        expect(payment.amountCents, equals(200000));
 
-      await correctionDao.adjustBalance(
-        actor: owner(),
-        idempotencyKey: const Uuid().v4(),
-        creditId: creditId,
-        amount: Money.fromCents(10000),
-        adjustmentType: CreditLedgerEntryType.adjustmentCredit,
-        reason: 'Second adjustment.',
-        recordedAt: DateTime.utc(2026, 10, 24),
-      );
+        await correctionDao.adjustBalance(
+          actor: owner(),
+          idempotencyKey: const Uuid().v4(),
+          creditId: creditId,
+          amount: Money.fromCents(10000),
+          adjustmentType: CreditLedgerEntryType.adjustmentCredit,
+          reason: 'Second adjustment.',
+          recordedAt: DateTime.utc(2026, 10, 24),
+        );
 
-      final entries = await currentLedgerEntries(db);
-      expect(entries, hasLength(2));
-      expect(entries.first.read<int>('amount_cents'), equals(50000));
-      expect(entries.first.read<int>('post_balance_cents'), equals(350000));
+        final entries = await currentLedgerEntries(db);
+        expect(entries, hasLength(2));
+        expect(entries.first.read<int>('amount_cents'), equals(50000));
+        expect(entries.first.read<int>('post_balance_cents'), equals(350000));
 
-      final credit = await currentCredit(db);
-      expect(credit.balanceCents, equals(340000));
-    });
+        final credit = await currentCredit(db);
+        expect(credit.balanceCents, equals(340000));
+      },
+    );
 
     test('adjustment is blocked while a correction is pending', () async {
       await correctionDao.requestCorrection(
@@ -1038,4 +1261,3 @@ void main() {
     });
   });
 }
-

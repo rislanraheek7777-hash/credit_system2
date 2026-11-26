@@ -30,7 +30,7 @@
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 
 generated: 10-14-2026 13:02
-last_updated: 11-19-2026 00:00
+last_updated: 11-26-2026 00:00
 project: credit_system
 project_key: CS
 tracking_system: file-system
@@ -79,7 +79,7 @@ development_status:
   5-3-payment-idempotency-concurrency-control-correction-pending-l: done
   5-4-immutable-receipt-snapshot-model-watermarked-reprints-audit: done
   5-5-controlled-financial-correction-shop-owner-reversal-approval: done
-  5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness: review
+  5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness: done
   epic-5-retrospective: optional
 
   epic-6: done
@@ -104,6 +104,10 @@ development_status:
 action_items:
   - epic: 5
     action: "Correct Course 2026-11-17: staff-proposed, owner-approved balance adjustments (partial forgiveness) approved - see Story 5.6 and sprint-change-proposal-2026-11-17.md"
+    owner: "Product Owner / Developer"
+    status: open
+  - epic: 5
+    action: "Correct Course 2026-11-26: settle/payment/correction-request/propose-adjustment actions enabled for every active role (recordPayments and requestCorrections ungated in UI and DAOs); planning artifacts reconciled — see sprint-change-proposal-2026-11-26.md"
     owner: "Product Owner / Developer"
     status: open
   - epic: 1

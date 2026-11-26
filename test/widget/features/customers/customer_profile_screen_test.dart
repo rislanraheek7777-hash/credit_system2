@@ -15,10 +15,8 @@ import 'package:credit_system/features/customers/presentation/credit_draft_agree
 import 'package:credit_system/features/customers/presentation/credit_origination_screen.dart';
 import 'package:credit_system/features/customers/presentation/credit_draft_agreement_view_screen.dart';
 import 'package:credit_system/features/customers/domain/models/credit_document_content.dart';
-import 'package:credit_system/features/customers/presentation/credit_settle_action.dart';
 import 'package:credit_system/features/customers/presentation/credit_adjustment_action.dart';
 import 'package:credit_system/features/customers/presentation/customer_profile_screen.dart';
-import 'package:credit_system/features/customers/presentation/settle_summary_screen.dart';
 import 'package:credit_system/features/customers/presentation/adjustment_proposal_screen.dart';
 
 import '../../../support/customers_test_support.dart';
@@ -71,20 +69,23 @@ void main() {
 
     final now = DateTime.now().toUtc();
     await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-    await db.into(db.appUsers).insert(
-      AppUserEntry(
-        id: 'user-1',
-        shopId: shopId,
-        username: 'testuser',
-        fullName: 'Test User',
-        role: 'manager',
-        isActive: true,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
-    await insertCredit(db,
+    await db
+        .into(db.appUsers)
+        .insert(
+          AppUserEntry(
+            id: 'user-1',
+            shopId: shopId,
+            username: 'testuser',
+            fullName: 'Test User',
+            role: 'manager',
+            isActive: true,
+            sessionVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await insertCredit(
+      db,
       Credit(
         id: 'credit-1',
         shopId: shopId,
@@ -127,19 +128,21 @@ void main() {
 
     final now = DateTime.now().toUtc();
     await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-    await db.into(db.appUsers).insert(
-      AppUserEntry(
-        id: 'user-1',
-        shopId: shopId,
-        username: 'testuser',
-        fullName: 'Test User',
-        role: 'manager',
-        isActive: true,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+    await db
+        .into(db.appUsers)
+        .insert(
+          AppUserEntry(
+            id: 'user-1',
+            shopId: shopId,
+            username: 'testuser',
+            fullName: 'Test User',
+            role: 'manager',
+            isActive: true,
+            sessionVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
 
     await tester.pumpWidget(
       profileScreen(
@@ -170,19 +173,21 @@ void main() {
 
     final now = DateTime.now().toUtc();
     await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-    await db.into(db.appUsers).insert(
-      AppUserEntry(
-        id: 'user-1',
-        shopId: shopId,
-        username: 'testuser',
-        fullName: 'Test User',
-        role: 'manager',
-        isActive: true,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+    await db
+        .into(db.appUsers)
+        .insert(
+          AppUserEntry(
+            id: 'user-1',
+            shopId: shopId,
+            username: 'testuser',
+            fullName: 'Test User',
+            role: 'manager',
+            isActive: true,
+            sessionVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
 
     await tester.pumpWidget(
       profileScreen(
@@ -209,20 +214,23 @@ void main() {
 
     final now = DateTime.now().toUtc();
     await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-    await db.into(db.appUsers).insert(
-      AppUserEntry(
-        id: 'user-1',
-        shopId: shopId,
-        username: 'testuser',
-        fullName: 'Test User',
-        role: 'manager',
-        isActive: true,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
-    await insertCredit(db,
+    await db
+        .into(db.appUsers)
+        .insert(
+          AppUserEntry(
+            id: 'user-1',
+            shopId: shopId,
+            username: 'testuser',
+            fullName: 'Test User',
+            role: 'manager',
+            isActive: true,
+            sessionVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await insertCredit(
+      db,
       Credit(
         id: 'credit-active-1',
         shopId: shopId,
@@ -234,7 +242,8 @@ void main() {
         createdAt: now,
       ),
     );
-    await insertCredit(db,
+    await insertCredit(
+      db,
       Credit(
         id: 'credit-overdue-1',
         shopId: shopId,
@@ -246,7 +255,8 @@ void main() {
         createdAt: now,
       ),
     );
-    await insertCredit(db,
+    await insertCredit(
+      db,
       Credit(
         id: 'credit-settled-1',
         shopId: shopId,
@@ -304,63 +314,65 @@ void main() {
     await db.close();
   });
 
-  testWidgets('CustomerProfileScreen shows Add Credit action and opens origination', (
-    WidgetTester tester,
-  ) async {
-    final db = await openTestDatabase();
+  testWidgets(
+    'CustomerProfileScreen shows Add Credit action and opens origination',
+    (WidgetTester tester) async {
+      final db = await openTestDatabase();
 
-    const shopId = 'shop-123';
-    const customerId = 456;
+      const shopId = 'shop-123';
+      const customerId = 456;
 
-    await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
+      await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
-    await tester.pumpWidget(
-      profileScreen(
-        db: db,
-        shopId: shopId,
-        customerId: customerId,
-        role: AppRole.cashier,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        profileScreen(
+          db: db,
+          shopId: shopId,
+          customerId: customerId,
+          role: AppRole.cashier,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('add_credit_button')), findsOneWidget);
-    expect(find.text('Add Credit'), findsOneWidget);
+      expect(find.byKey(const Key('add_credit_button')), findsOneWidget);
+      expect(find.text('Add Credit'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('add_credit_button')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_credit_button')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Credit Origination'), findsOneWidget);
+      expect(find.text('Credit Origination'), findsOneWidget);
 
-    await db.close();
-  });
+      await db.close();
+    },
+  );
 
-  testWidgets('CustomerProfileScreen hides Add Credit action without createCredits', (
-    WidgetTester tester,
-  ) async {
-    final db = await openTestDatabase();
+  testWidgets(
+    'CustomerProfileScreen hides Add Credit action without createCredits',
+    (WidgetTester tester) async {
+      final db = await openTestDatabase();
 
-    const shopId = 'shop-123';
-    const customerId = 456;
+      const shopId = 'shop-123';
+      const customerId = 456;
 
-    await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
+      await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
-    await tester.pumpWidget(
-      profileScreen(
-        db: db,
-        shopId: shopId,
-        customerId: customerId,
-        role: AppRole.custom,
-        customPermissions: {AppPermission.viewCustomers},
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        profileScreen(
+          db: db,
+          shopId: shopId,
+          customerId: customerId,
+          role: AppRole.custom,
+          customPermissions: {AppPermission.viewCustomers},
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('add_credit_button')), findsNothing);
-    expect(find.text('Add Credit'), findsNothing);
+      expect(find.byKey(const Key('add_credit_button')), findsNothing);
+      expect(find.text('Add Credit'), findsNothing);
 
-    await db.close();
-  });
+      await db.close();
+    },
+  );
 
   testWidgets('Edit action opens the edit form and saves profile changes', (
     WidgetTester tester,
@@ -400,9 +412,9 @@ void main() {
     expect(find.text('Customer Profile'), findsOneWidget);
     expect(find.text('Sunil Perera Silva'), findsOneWidget);
 
-    final row = await (db.select(db.customers)
-          ..where((c) => c.id.equals(customerId)))
-        .getSingle();
+    final row = await (db.select(
+      db.customers,
+    )..where((c) => c.id.equals(customerId))).getSingle();
     expect(row.fullName, 'Sunil Perera Silva');
 
     await db.close();
@@ -419,8 +431,11 @@ void main() {
       String principal = '5000.00',
     }) async {
       await tester.tap(find.byKey(const Key('add_credit_button')));
-      await pumpUntil(tester,
-          () => find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () =>
+            find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty,
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -431,8 +446,10 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.byKey(const Key('submit_credit_button')));
-      await pumpUntil(tester,
-          () => find.byType(CreditOriginationScreen).evaluate().isEmpty);
+      await pumpUntil(
+        tester,
+        () => find.byType(CreditOriginationScreen).evaluate().isEmpty,
+      );
     }
 
     testWidgets('a created credit closes the origination route and is '
@@ -453,15 +470,21 @@ void main() {
       expect(find.text('Credit Origination'), findsNothing);
 
       // The confirmation is a SnackBar on the profile.
-      await pumpUntil(tester,
-          () => find.textContaining('Credit agreement created.').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find
+            .textContaining('Credit agreement created.')
+            .evaluate()
+            .isNotEmpty,
+      );
 
       // The expected date is read from the persisted agreement, so the
       // assertion cannot drift across a shop-zone midnight.
       final credits = await db.select(db.credits).get();
       expect(credits, hasLength(1));
-      final persistedDueDate =
-          ShopTimeZone.defaultTimeZone().localDateOf(credits.first.dueDate).isoDate;
+      final persistedDueDate = ShopTimeZone.defaultTimeZone()
+          .localDateOf(credits.first.dueDate)
+          .isoDate;
       expect(
         find.text(
           'Credit agreement created. Preliminary due date: $persistedDueDate.',
@@ -470,7 +493,10 @@ void main() {
       );
 
       // The profile's credit list includes the newly created agreement.
-      await pumpUntil(tester, () => find.text('Active (1)').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find.text('Active (1)').evaluate().isNotEmpty,
+      );
       expect(credits.first.customerId, equals(customerId));
 
       await db.close();
@@ -498,20 +524,27 @@ void main() {
       await tester.pumpAndSettle();
 
       await createCredit(tester);
-      await pumpUntil(tester,
-          () => find.textContaining('Credit agreement created.').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find
+            .textContaining('Credit agreement created.')
+            .evaluate()
+            .isNotEmpty,
+      );
 
       final credits = await db.select(db.credits).get();
       expect(credits, hasLength(1));
 
       final shopZone = ShopTimeZone('Pacific/Kiritimati');
       final shopZoneDate = shopZone.localDateOf(credits.first.dueDate).isoDate;
-      final defaultZoneDate =
-          ShopTimeZone.defaultTimeZone().localDateOf(credits.first.dueDate).isoDate;
+      final defaultZoneDate = ShopTimeZone.defaultTimeZone()
+          .localDateOf(credits.first.dueDate)
+          .isoDate;
       expect(
         shopZoneDate,
         isNot(equals(defaultZoneDate)),
-        reason: 'The fixture must make the shop zone distinguishable from the '
+        reason:
+            'The fixture must make the shop zone distinguishable from the '
             'approved default, otherwise this case proves nothing.',
       );
 
@@ -538,12 +571,18 @@ void main() {
       await tester.pumpAndSettle();
 
       await createCredit(tester);
-      await pumpUntil(tester, () => find.text('Active (1)').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find.text('Active (1)').evaluate().isNotEmpty,
+      );
 
       // The profile is shown again and offers origination a second time.
       expect(find.byKey(const Key('add_credit_button')), findsOneWidget);
       await createCredit(tester, principal: '7000.00');
-      await pumpUntil(tester, () => find.text('Active (2)').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find.text('Active (2)').evaluate().isNotEmpty,
+      );
 
       final credits = await db.select(db.credits).get();
       expect(credits, hasLength(2));
@@ -579,8 +618,11 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('add_credit_button')));
-      await pumpUntil(tester,
-          () => find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () =>
+            find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty,
+      );
       await tester.pumpAndSettle();
 
       // Back out without submitting anything.
@@ -615,8 +657,11 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('add_credit_button')));
-      await pumpUntil(tester,
-          () => find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () =>
+            find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty,
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -627,12 +672,20 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.byKey(const Key('submit_credit_button')));
-      await pumpUntil(tester,
-          () => find.byKey(const Key('origination_error_display')).evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const Key('origination_error_display'))
+            .evaluate()
+            .isNotEmpty,
+      );
 
       // The origination screen is still open with its inline error.
       expect(find.byType(CreditOriginationScreen), findsOneWidget);
-      expect(find.byKey(const Key('origination_error_display')), findsOneWidget);
+      expect(
+        find.byKey(const Key('origination_error_display')),
+        findsOneWidget,
+      );
 
       // No credit was created, so there is nothing to confirm.
       expect(await db.select(db.credits).get(), isEmpty);
@@ -654,7 +707,8 @@ void main() {
       await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
       final now = DateTime.now().toUtc();
-      await insertCredit(db,
+      await insertCredit(
+        db,
         Credit(
           id: pendingCreditId,
           shopId: shopId,
@@ -676,11 +730,7 @@ void main() {
       final db = await seedPendingCredit(tester);
 
       await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-        ),
+        profileScreen(db: db, shopId: shopId, customerId: customerId),
       );
       await tester.pumpAndSettle();
 
@@ -712,9 +762,10 @@ void main() {
 
       // The Category 2 audit event was queued in the sync queue.
       final syncEntries = await db.select(db.syncQueue).get();
-      final draftEvents = syncEntries.where((e) =>
-          e.entityType == 'credit' &&
-          e.actionType == 'generate_credit_draft');
+      final draftEvents = syncEntries.where(
+        (e) =>
+            e.entityType == 'credit' && e.actionType == 'generate_credit_draft',
+      );
       expect(draftEvents, isNotEmpty);
       expect(draftEvents.first.entityId, equals(pendingCreditId));
 
@@ -733,7 +784,8 @@ void main() {
       final collateralDao = CollateralDao(db);
       // The other item receipt is pledged to a different agreement, so the
       // view must not list it.
-      await insertCredit(db,
+      await insertCredit(
+        db,
         Credit(
           id: 'credit-other-1',
           shopId: shopId,
@@ -804,7 +856,8 @@ void main() {
       await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
       final now = DateTime.now().toUtc();
-      await insertCredit(db,
+      await insertCredit(
+        db,
         Credit(
           id: 'credit-disbursed-1',
           shopId: shopId,
@@ -889,18 +942,17 @@ void main() {
       await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
       await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-        ),
+        profileScreen(db: db, shopId: shopId, customerId: customerId),
       );
       await tester.pumpAndSettle();
 
       // Create the agreement through the origination route.
       await tester.tap(find.byKey(const Key('add_credit_button')));
-      await pumpUntil(tester,
-          () => find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () =>
+            find.byKey(const Key('submit_credit_button')).evaluate().isNotEmpty,
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -911,9 +963,14 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.byKey(const Key('submit_credit_button')));
-      await pumpUntil(tester,
-          () => find.byType(CreditOriginationScreen).evaluate().isEmpty);
-      await pumpUntil(tester, () => find.text('Active (1)').evaluate().isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find.byType(CreditOriginationScreen).evaluate().isEmpty,
+      );
+      await pumpUntil(
+        tester,
+        () => find.text('Active (1)').evaluate().isNotEmpty,
+      );
 
       final credits = await db.select(db.credits).get();
       expect(credits, hasLength(1));
@@ -927,10 +984,7 @@ void main() {
 
       await openDraftAgreement(tester, createdCreditId);
 
-      expect(
-        find.byType(CreditDraftAgreementViewScreen),
-        findsOneWidget,
-      );
+      expect(find.byType(CreditDraftAgreementViewScreen), findsOneWidget);
 
       final draftEvents = (await db.select(db.syncQueue).get())
           .where((e) => e.actionType == 'generate_credit_draft')
@@ -966,11 +1020,13 @@ void main() {
       await tester.tap(
         find.byKey(CreditDraftAgreementAction.buttonKey(pendingCreditId)),
       );
-      await pumpUntil(tester,
-          () => find
-              .byKey(CreditDraftAgreementAction.errorKey(pendingCreditId))
-              .evaluate()
-              .isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(CreditDraftAgreementAction.errorKey(pendingCreditId))
+            .evaluate()
+            .isNotEmpty,
+      );
 
       // The failure is reported inline, without the raw driver detail.
       final error = tester.widget<Text>(
@@ -986,786 +1042,6 @@ void main() {
         syncEntries.where((e) => e.actionType == 'generate_credit_draft'),
         isEmpty,
       );
-
-      await db.close();
-    });
-  });
-
-  group('CustomerProfileScreen - settle action', () {
-    const shopId = 'shop-123';
-    const customerId = 456;
-    const settleCreditId = 'credit-settle-1';
-
-    /// Seeds a shop, a borrower and one disbursed, payment-eligible credit.
-    Future<AppDatabase> seedDisbursedCredit(
-      WidgetTester tester, {
-      String creditId = settleCreditId,
-      int principalCents = 500000,
-      int balanceCents = 300000,
-    }) async {
-      final db = await openTestDatabase();
-      useLargeSurface(tester);
-      await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-
-      final now = DateTime.now().toUtc();
-      // The payment path snapshots the recording actor and the payments table
-      // holds a foreign key to the actor row, so the actor must exist.
-      await db.into(db.appUsers).insert(
-        AppUserEntry(
-          id: testUserId,
-          shopId: shopId,
-          username: 'testuser',
-          fullName: 'Test User',
-          role: 'manager',
-          isActive: true,
-          sessionVersion: 1,
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-      await insertCredit(db,
-        Credit(
-          id: creditId,
-          shopId: shopId,
-          customerId: customerId,
-          principalCents: principalCents,
-          balanceCents: balanceCents,
-          status: CreditStatus.active,
-          workflowStatus: CreditWorkflowStatus.disbursed,
-          dueDate: now.add(const Duration(days: 30)),
-          createdAt: now,
-        ),
-      );
-      return db;
-    }
-
-    testWidgets('an eligible credit offers the Settle action', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-        findsOneWidget,
-      );
-      expect(find.text('Settle'), findsOneWidget);
-
-      await db.close();
-    });
-
-    testWidgets('tapping Settle opens the settle summary screen showing the '
-        'borrower, credit identity, outstanding balance and collateral at '
-        'stake, and confirming records a full settlement', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await CollateralDao(db).createCollateralItem(
-        CollateralItem(
-          id: 'coll-settle-1',
-          shopId: shopId,
-          customerId: customerId,
-          creditId: settleCreditId,
-          itemReferenceId: 'COLL-SETTLE-777',
-          category: CollateralItemCategory.gold,
-          description: '22K gold necklace',
-          conditionGrade: 'Like New',
-          weightMilligrams: 5500,
-          estimatedValueCents: 1500000,
-        ),
-      );
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.shopOwner,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(SettleSummaryScreen), findsOneWidget);
-
-      // The borrower, credit identity, big balance and collateral at stake
-      // are all shown.
-      expect(find.byKey(const Key('settle_customer_name')), findsOneWidget);
-      expect(find.text('Sunil Perera'), findsOneWidget);
-      expect(find.byKey(const Key('settle_credit_reference')), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('settle_outstanding_balance')))
-            .data,
-        equals('Rs. 3,000.00'),
-      );
-      expect(
-        find.text('Collateral at stake: 1 of 1 items still in custody'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('COLL-SETTLE-777'), findsOneWidget);
-      expect(
-        find.text('Settlement does not return pledged items.'),
-        findsOneWidget,
-      );
-
-      final amountField = tester.widget<TextField>(
-        find.byKey(const Key('settle_amount_input')),
-      );
-      expect(
-        amountField.controller!.text,
-        equals('3000.00'),
-        reason: 'The full outstanding balance must be pre-filled.',
-      );
-
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find.byKey(const Key('settle_sheet_full')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // The option sheet leads with a full settlement of the balance.
-      expect(find.text('Settle in full — Rs. 3,000.00'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('settle_sheet_full')));
-      await pumpUntil(
-        tester,
-        () => find.byType(SettleSummaryScreen).evaluate().isEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // Back on the profile with a confirmation.
-      expect(find.byType(CustomerProfileScreen), findsOneWidget);
-      await pumpUntil(
-        tester,
-        () => find.textContaining('Credit settled').evaluate().isNotEmpty,
-      );
-
-      // The credit list was refreshed: balance 0 and Settled.
-      final row = await (db.select(
-        db.credits,
-      )..where((c) => c.id.equals(settleCreditId))).getSingle();
-      expect(row.balanceCents, equals(0));
-      expect(row.status, equals('settled'));
-      expect(find.text('Settled (1)'), findsOneWidget);
-      expect(find.text('Balance: Rs. 0.00'), findsOneWidget);
-
-      // The receipt row is committed and remains available from history.
-      final payments = await db.select(db.payments).get();
-      expect(payments, hasLength(1));
-      expect(payments.single.paymentType, equals('full_settlement'));
-
-      await db.close();
-    });
-
-    testWidgets('tapping Settle on one of several eligible credits settles '
-        'exactly that credit', (WidgetTester tester) async {
-      final db = await seedDisbursedCredit(tester);
-
-      final now = DateTime.now().toUtc();
-      await insertCredit(db,
-        Credit(
-          id: 'credit-settle-2',
-          shopId: shopId,
-          customerId: customerId,
-          principalCents: 900000,
-          balanceCents: 250000,
-          status: CreditStatus.active,
-          workflowStatus: CreditWorkflowStatus.disbursed,
-          dueDate: now.add(const Duration(days: 45)),
-          createdAt: now,
-        ),
-      );
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Settle the second card's credit — not the first actionable one.
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey('credit-settle-2')),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(SettleSummaryScreen), findsOneWidget);
-      final screen = tester.widget<SettleSummaryScreen>(
-        find.byType(SettleSummaryScreen),
-      );
-      expect(
-        screen.creditId,
-        equals('credit-settle-2'),
-        reason:
-            'Tapping a card\'s Settle action must settle that card\'s credit.',
-      );
-
-      // The pre-filled amount is that credit's balance, not another credit's.
-      final amountField = tester.widget<TextField>(
-        find.byKey(const Key('settle_amount_input')),
-      );
-      expect(amountField.controller!.text, equals('2500.00'));
-
-      await db.close();
-    });
-
-    testWidgets('the settle screen offers the balance-adjustment (forgiveness) '
-        'option', (WidgetTester tester) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // Settle opens the options sheet; the adjustment proposal lives there.
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find
-            .byKey(const Key('request_adjustment_button'))
-            .evaluate()
-            .isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const Key('request_adjustment_button')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const Key('request_adjustment_button')));
-      await pumpUntil(
-        tester,
-        () => find
-            .byKey(const Key('adjustment_amount_input'))
-            .evaluate()
-            .isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Request Balance Adjustment'), findsWidgets);
-
-      await db.close();
-    });
-
-    testWidgets('ineligible credits still offer Settle, and the summary '
-        'screen explains why they cannot be settled', (
-      WidgetTester tester,
-    ) async {
-      final db = await openTestDatabase();
-      useLargeSurface(tester);
-      await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
-
-      final now = DateTime.now().toUtc();
-      // Pending disbursement.
-      await insertCredit(db,
-        Credit(
-          id: 'credit-pending',
-          shopId: shopId,
-          customerId: customerId,
-          principalCents: 500000,
-          balanceCents: 500000,
-          status: CreditStatus.active,
-          workflowStatus: CreditWorkflowStatus.pendingDisbursement,
-          dueDate: now.add(const Duration(days: 30)),
-          createdAt: now,
-        ),
-      );
-      // Settled.
-      await insertCredit(db,
-        Credit(
-          id: 'credit-settled',
-          shopId: shopId,
-          customerId: customerId,
-          principalCents: 500000,
-          balanceCents: 0,
-          status: CreditStatus.settled,
-          workflowStatus: CreditWorkflowStatus.disbursed,
-          dueDate: now.subtract(const Duration(days: 5)),
-          createdAt: now,
-          settledAt: now,
-        ),
-      );
-      // Disbursed but zero balance.
-      await insertCredit(db,
-        Credit(
-          id: 'credit-zero-balance',
-          shopId: shopId,
-          customerId: customerId,
-          principalCents: 500000,
-          balanceCents: 0,
-          status: CreditStatus.active,
-          workflowStatus: CreditWorkflowStatus.disbursed,
-          dueDate: now.add(const Duration(days: 30)),
-          createdAt: now,
-        ),
-      );
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // The settle button is visible on every card for a recordPayments
-      // holder (visibility rule restored at the human's request); the
-      // summary screen is the eligibility backstop.
-      expect(
-        find.byKey(CreditSettleAction.buttonKey('credit-pending')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(CreditSettleAction.buttonKey('credit-settled')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(CreditSettleAction.buttonKey('credit-zero-balance')),
-        findsOneWidget,
-      );
-
-      // Tapping Settle on an ineligible credit opens the summary screen,
-      // which refuses payment and explains why.
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey('credit-zero-balance')),
-      );
-      await pumpUntil(
-        tester,
-        () => find
-            .text('This credit is not eligible for payment recording.')
-            .evaluate()
-            .isNotEmpty,
-      );
-      expect(
-        find.text('This credit is not eligible for payment recording.'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('settle_confirm_button')), findsNothing);
-
-      await db.close();
-    });
-
-    testWidgets('an actor without recordPayments is offered no Settle action', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.custom,
-          customPermissions: {AppPermission.viewCustomers},
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-        findsNothing,
-      );
-      expect(find.text('Settle'), findsNothing);
-
-      await db.close();
-    });
-
-    testWidgets('a deactivated account is offered no Settle action', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.shopOwner,
-          isActive: false,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-        findsNothing,
-      );
-      expect(find.text('Settle'), findsNothing);
-
-      await db.close();
-    });
-
-    testWidgets('lowering the pre-filled amount records a partial payment and '
-        'does not return to the profile', (WidgetTester tester) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // Lower the amount via the Partial settlement option, then confirm
-      // through the sheet — no auto-return, recorded as a partial payment.
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_sheet_partial')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settle_sheet_partial')));
-      await tester.pumpAndSettle();
-
-      final clearedField = tester.widget<TextField>(
-        find.byKey(const Key('settle_amount_input')),
-      );
-      expect(clearedField.controller!.text, isEmpty);
-
-      await tester.enterText(
-        find.byKey(const Key('settle_amount_input')),
-        '1000.00',
-      );
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () =>
-            find.textContaining('Record partial payment').evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settle_sheet_partial')));
-      await pumpUntil(
-        tester,
-        () => find
-            .byKey(const Key('settle_success_display'))
-            .evaluate()
-            .isNotEmpty,
-      );
-
-      // The summary screen stays open — a partial payment never auto-returns.
-      expect(find.byType(SettleSummaryScreen), findsOneWidget);
-
-      final row = await (db.select(
-        db.credits,
-      )..where((c) => c.id.equals(settleCreditId))).getSingle();
-      expect(row.balanceCents, equals(200000));
-      expect(row.status, equals('active'));
-      expect(
-        (await db.select(db.payments).get()).single.paymentType,
-        equals('partial'),
-      );
-
-      await db.close();
-    });
-
-    testWidgets('a balance changed after render is blocked by the overpayment '
-        'guard', (WidgetTester tester) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // The balance drops after the screen was rendered and pre-filled.
-      await (db.update(db.credits)..where((c) => c.id.equals(settleCreditId)))
-          .write(const CreditsCompanion(balanceCents: Value(100000)));
-
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find.byKey(const Key('settle_sheet_full')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settle_sheet_full')));
-      await pumpUntil(
-        tester,
-        () => find
-            .byKey(const Key('settle_validation_error_display'))
-            .evaluate()
-            .isNotEmpty,
-      );
-
-      final error = tester.widget<Text>(
-        find.byKey(const Key('settle_validation_error_display')),
-      );
-      expect(error.data, contains('exceeds the outstanding balance'));
-
-      // Nothing was recorded and the screen stayed open.
-      expect(await db.select(db.payments).get(), isEmpty);
-      expect(find.byType(SettleSummaryScreen), findsOneWidget);
-
-      await db.close();
-    });
-
-    testWidgets('a pending correction blocks settlement with the existing '
-        'correction-pending error', (WidgetTester tester) async {
-      final db = await seedDisbursedCredit(tester);
-
-      // Activate the Story 5.5 correction lock on the credit.
-      await (db.update(db.credits)
-            ..where((c) => c.id.equals(settleCreditId)))
-          .write(const CreditsCompanion(correctionPending: Value(true)));
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find.byKey(const Key('settle_sheet_full')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settle_sheet_full')));
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_error_display')).evaluate().isNotEmpty,
-      );
-
-      final error = tester.widget<Text>(
-        find.byKey(const Key('settle_error_display')),
-      );
-      expect(error.data, contains('pending correction'));
-
-      // Nothing was recorded and the screen stayed open.
-      expect(await db.select(db.payments).get(), isEmpty);
-      expect(find.byType(SettleSummaryScreen), findsOneWidget);
-
-      await db.close();
-    });
-
-    testWidgets('the sheet offers a due date extension to a Shop Owner, and it '
-        'updates the credit through the standard extension path', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-      // A collateral item makes the profile tall enough to fill the test
-      // surface — the configuration in which the modal bottom sheet renders
-      // inside the 3000px test view.
-      await CollateralDao(db).createCollateralItem(
-        CollateralItem(
-          id: 'coll-settle-extend',
-          shopId: shopId,
-          customerId: customerId,
-          creditId: settleCreditId,
-          itemReferenceId: 'COLL-EXTEND-777',
-          category: CollateralItemCategory.gold,
-          description: '22K gold necklace',
-          conditionGrade: 'Like New',
-          weightMilligrams: 5500,
-          estimatedValueCents: 1500000,
-        ),
-      );
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.shopOwner,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final before = await (db.select(
-        db.credits,
-      )..where((c) => c.id.equals(settleCreditId))).getSingle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_sheet_extend')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // The sheet exposes the owner-only extension option.
-      expect(find.byKey(const Key('settle_sheet_extend')), findsOneWidget);
-      expect(find.byKey(const Key('settle_sheet_full')), findsOneWidget);
-      expect(find.byKey(const Key('settle_sheet_partial')), findsOneWidget);
-      expect(
-        find.byKey(const Key('request_adjustment_button')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const Key('settle_sheet_extend')));
-      await pumpUntil(
-        tester,
-        () => find.text('Extend due date').evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // Accept the pre-chosen date (today + 30 days), then supply the reason.
-      await tester.tap(find.text('OK'));
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('extend_reason_field')).evaluate().isNotEmpty,
-      );
-      await tester.enterText(
-        find.byKey(const Key('extend_reason_field')),
-        'Customer requested more time',
-      );
-      await tester.tap(find.byKey(const Key('extend_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find.textContaining('Due date extended to').evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      // The standard extension path persisted the change and an audit entry.
-      final after = await (db.select(
-        db.credits,
-      )..where((c) => c.id.equals(settleCreditId))).getSingle();
-      expect(
-        after.dueDate.millisecondsSinceEpoch,
-        greaterThan(before.dueDate.millisecondsSinceEpoch),
-      );
-      expect(after.status, equals('active'));
-      final extensions = await db.select(db.dueDateExtensions).get();
-      expect(extensions, hasLength(1));
-      expect(extensions.single.reason, equals('Customer requested more time'));
-
-      await db.close();
-    });
-
-    testWidgets('the due date extension option is hidden from non-owners', (
-      WidgetTester tester,
-    ) async {
-      final db = await seedDisbursedCredit(tester);
-
-      await tester.pumpWidget(
-        profileScreen(
-          db: db,
-          shopId: shopId,
-          customerId: customerId,
-          role: AppRole.manager,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(CreditSettleAction.buttonKey(settleCreditId)),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            find.byKey(const Key('settle_amount_input')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('settle_confirm_button')));
-      await pumpUntil(
-        tester,
-        () => find.byKey(const Key('settle_sheet_full')).evaluate().isNotEmpty,
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('settle_sheet_extend')), findsNothing);
 
       await db.close();
     });
@@ -1789,7 +1065,9 @@ void main() {
       await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
 
       final now = DateTime.now().toUtc();
-      await db.into(db.appUsers).insert(
+      await db
+          .into(db.appUsers)
+          .insert(
             AppUserEntry(
               id: testUserId,
               shopId: shopId,
@@ -1802,30 +1080,29 @@ void main() {
               updatedAt: now,
             ),
           );
-      await insertCredit(db,
-          Credit(
-            id: creditId,
-            shopId: shopId,
-            customerId: customerId,
-            principalCents: 500000,
-            balanceCents: balanceCents,
-            status: CreditStatus.active,
-            workflowStatus: CreditWorkflowStatus.disbursed,
-            dueDate: now.add(const Duration(days: 30)),
-            createdAt: now,
-          ));
+      await insertCredit(
+        db,
+        Credit(
+          id: creditId,
+          shopId: shopId,
+          customerId: customerId,
+          principalCents: 500000,
+          balanceCents: balanceCents,
+          status: CreditStatus.active,
+          workflowStatus: CreditWorkflowStatus.disbursed,
+          dueDate: now.add(const Duration(days: 30)),
+          createdAt: now,
+        ),
+      );
       if (correctionPending) {
-        await (db.update(db.credits)
-              ..where((c) => c.id.equals(creditId)))
+        await (db.update(db.credits)..where((c) => c.id.equals(creditId)))
             .write(const CreditsCompanion(correctionPending: Value(true)));
       }
       return db;
     }
 
-    testWidgets('an eligible credit offers the Request Balance Adjustment '
-        'action to a staff member holding requestCorrections', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('an eligible credit offers the Settle action to any active '
+        'staff member', (WidgetTester tester) async {
       final db = await seedAdjustableCredit(tester);
 
       await tester.pumpWidget(
@@ -1842,15 +1119,13 @@ void main() {
         find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
       );
       expect(button.onPressed, isNotNull);
-      expect(find.text('Request Balance Adjustment'), findsOneWidget);
+      expect(find.text('Propose adjustment'), findsWidgets);
 
       await db.close();
     });
 
-    testWidgets('the action is hidden from an actor without '
-        'requestCorrections', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('the action is offered to an actor without '
+        'requestCorrections', (WidgetTester tester) async {
       final db = await seedAdjustableCredit(tester);
 
       await tester.pumpWidget(
@@ -1858,7 +1133,8 @@ void main() {
           db: db,
           shopId: shopId,
           customerId: customerId,
-          // Cashiers do not hold requestCorrections by default.
+          // Cashiers do not hold requestCorrections by default, but the
+          // Settle action is offered to every active actor.
           role: AppRole.cashier,
         ),
       );
@@ -1866,16 +1142,18 @@ void main() {
 
       expect(
         find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
-        findsNothing,
+        findsOneWidget,
       );
+      final button = tester.widget<OutlinedButton>(
+        find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
+      );
+      expect(button.onPressed, isNotNull);
 
       await db.close();
     });
 
     testWidgets('the action is disabled with a lock subtitle while a '
-        'proposal is pending', (
-      WidgetTester tester,
-    ) async {
+        'proposal is pending', (WidgetTester tester) async {
       final db = await seedAdjustableCredit(tester, correctionPending: true);
 
       await tester.pumpWidget(
@@ -1942,10 +1220,7 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await pumpUntil(
         tester,
-        () => find
-            .textContaining('Adjustment proposed')
-            .evaluate()
-            .isNotEmpty,
+        () => find.textContaining('Adjustment proposed').evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
 
@@ -1959,9 +1234,9 @@ void main() {
         findsOneWidget,
       );
 
-      final credit = await (db.select(db.credits)
-            ..where((c) => c.id.equals(adjustCreditId)))
-          .getSingle();
+      final credit = await (db.select(
+        db.credits,
+      )..where((c) => c.id.equals(adjustCreditId))).getSingle();
       expect(credit.correctionPending, isTrue);
 
       await db.close();
@@ -1974,7 +1249,8 @@ void main() {
 
     Future<void> seedCredit(AppDatabase db) async {
       final now = DateTime.now().toUtc();
-      await insertCredit(db,
+      await insertCredit(
+        db,
         Credit(
           id: 'credit-delete-guard-1',
           shopId: shopId,

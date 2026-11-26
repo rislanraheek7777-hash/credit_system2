@@ -210,13 +210,14 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
     }
 
     if (_error != null && _shop == null) {
+      final theme = Theme.of(context);
       return Scaffold(
         appBar: AppBar(title: const Text('Shop Profile')),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _load,
@@ -237,14 +238,20 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
     }
 
     final canEdit = _canEditProfile;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shop Profile'),
+        foregroundColor: Colors.white,
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF6A1B9A), Color(0xFFAB47BC)],
+              colors: isDark
+                  ? const [Color(0xFF4A148C), Color(0xFF7B1FA2)]
+                  : const [Color(0xFF6A1B9A), Color(0xFFAB47BC)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -252,12 +259,15 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
         ),
       ),
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFFF3E5F5), Color(0xFFE1F5FE)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
+        decoration: BoxDecoration(
+          gradient: isDark
+              ? null
+              : const LinearGradient(
+                  colors: [Color(0xFFF3E5F5), Color(0xFFE1F5FE)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+          color: isDark ? colorScheme.surface : null,
         ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
@@ -268,7 +278,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
               Text(
                 _error!,
                 key: const Key('shop_profile_error_display'),
-                style: const TextStyle(color: Colors.red),
+                style: TextStyle(color: colorScheme.error),
               ),
               const SizedBox(height: 12),
             ],
@@ -276,7 +286,9 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
               Text(
                 _successMessage!,
                 key: const Key('shop_profile_success_display'),
-                style: const TextStyle(color: Colors.green),
+                style: TextStyle(
+                  color: isDark ? Colors.greenAccent.shade200 : Colors.green.shade700,
+                ),
               ),
               const SizedBox(height: 12),
             ],
@@ -285,8 +297,10 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF6A1B9A), Color(0xFFAB47BC), Color(0xFFEC407A)],
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? const [Color(0xFF4A148C), Color(0xFF7B1FA2), Color(0xFFAD1457)]
+                      : const [Color(0xFF6A1B9A), Color(0xFFAB47BC), Color(0xFFEC407A)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -319,9 +333,10 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
             // Editable fields
             Text(
               'Shop Details',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 12),
@@ -467,9 +482,9 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
             ),
             const SizedBox(height: 8),
             if (!_canEditProfile) ...[
-              const Text(
+              Text(
                 'You do not have permission to edit shop profile.',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
+                style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
               ),
             ],
           ],

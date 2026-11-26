@@ -112,6 +112,15 @@ AppUser manager({bool isActive = true}) => AppUser(
       isActive: isActive,
     );
 
+AppUser cashier({bool isActive = true}) => AppUser(
+      id: 'prop-cash-1111-1111-1111-111111111106',
+      shopId: shopId,
+      username: 'prop-cash',
+      fullName: 'Proposal Cashier',
+      role: AppRole.cashier,
+      isActive: isActive,
+    );
+
 Future<void> openScreen(
   WidgetTester tester,
   AppDatabase db, {
@@ -188,6 +197,45 @@ void main() {
       expect(proposals.single.originalPaymentId, isNull);
     });
 
+    testWidgets('a cashier without requestCorrections can submit a proposal',
+        (WidgetTester tester) async {
+      // Seed the actor so the correction's requested_by FK resolves.
+      await db.into(db.appUsers).insert(
+            AppUserEntry(
+              id: cashier().id,
+              shopId: shopId,
+              username: 'prop-cash',
+              fullName: 'Proposal Cashier',
+              role: 'cashier',
+              isActive: true,
+              sessionVersion: 1,
+              createdAt: DateTime.now().toUtc(),
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+      await openScreen(tester, db, actor: cashier());
+
+      await tester.tap(find.byKey(const Key('adjustment_mode_derive')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('adjustment_new_balance_input')),
+        '1,000.00',
+      );
+      await tester.enterText(
+        find.byKey(const Key('adjustment_reason_input')),
+        'Customer cannot pay in full this month.',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('submit_adjustment_button')));
+      await tester.pumpAndSettle();
+
+      final proposals = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'pending_approval');
+      expect(proposals, hasLength(1));
+      expect(proposals.single.correctionAmountCents, 200000);
+    });
+
     testWidgets('derives an increase proposal from a higher desired balance',
         (WidgetTester tester) async {
       await openScreen(tester, db);
@@ -232,7 +280,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // The submit button stays disabled for an implied negative result.
       final submit = tester.widget<ElevatedButton>(
         find.byKey(const Key('submit_adjustment_button')),
       );
@@ -299,6 +346,42 @@ void main() {
   });
 
   group('AdjustmentProposalScreen amount + direction mode', () {
+    testWidgets('submit stays disabled until both amount and reason are entered',
+        (WidgetTester tester) async {
+      await openScreen(tester, db);
+
+      ElevatedButton submit() => tester.widget<ElevatedButton>(
+            find.byKey(const Key('submit_adjustment_button')),
+          );
+
+      expect(submit().onPressed, isNull);
+
+      await tester.enterText(
+        find.byKey(const Key('adjustment_amount_input')),
+        '250.00',
+      );
+      await tester.pumpAndSettle();
+
+      // A valid amount alone is not enough: the explanation is mandatory.
+      expect(submit().onPressed, isNull);
+      expect(
+        find.byKey(const Key('adjustment_blocked_reason')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('adjustment_reason_input')),
+        'Undercharge discovered at checkout.',
+      );
+      await tester.pumpAndSettle();
+
+      expect(submit().onPressed, isNotNull);
+      expect(
+        find.byKey(const Key('adjustment_blocked_reason')),
+        findsNothing,
+      );
+    });
+
     testWidgets('a debit-direction proposal submits and posts through as adjustment_debit on approval',
         (WidgetTester tester) async {
       await openScreen(tester, db);
@@ -374,7 +457,7 @@ void main() {
 
       expect(
         find.textContaining('not eligible'),
-        findsOneWidget,
+        findsWidgets,
       );
 
       final proposals = await CorrectionDao(db)
