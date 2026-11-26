@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/data/local/connection/database_connection.dart';
 import 'package:credit_system/core/permissions/app_permission.dart';
@@ -385,7 +386,22 @@ void main() {
 
       expect(
         () => userDao.createUserWithPassword(user2, 'Password456'),
-        throwsA(isA<Exception>()),
+        throwsA(isA<DuplicateUserException>()),
+      );
+    });
+
+    test('CREATE USER WITH PASSWORD: rethrows non-duplicate SQLite failures', () async {
+      final userWithMissingShop = AppUser(
+        id: 'user-fk-001',
+        shopId: 'missing-shop',
+        username: 'orphan.user',
+        fullName: 'Orphan User',
+        role: AppRole.cashier,
+      );
+
+      await expectLater(
+        userDao.createUserWithPassword(userWithMissingShop, 'Password123'),
+        throwsA(isA<sqlite.SqliteException>()),
       );
     });
 

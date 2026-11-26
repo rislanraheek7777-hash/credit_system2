@@ -254,3 +254,7 @@
 - source_spec: `spec-5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness.md`
   summary: A full forgiveness settled at the counter produces no settlement document/receipt of its own - the adjustment_credit ledger entry is the only terminal artifact, and Epic 6/7 cannot distinguish "forgiven at counter" from "settled by payment with receipt".
   evidence: Blind-hunter finding in the 5.6 review; product/Epic-7 scope question - a settlement-disposition document, or an explicit Epic 7 derived marker in the audit viewer. Not addable here without new "settlement semantics" scope and human renegotiation of the frozen intent.
+
+- source_spec: `spec-signup-duplicate-account-error.md`
+  summary: Signup login identifiers are case-sensitive, so `Owner@Example.com` and `owner@example.com` can both create accounts and neither resolves the other on login.
+  evidence: Blind-hunter review of the signup duplicate fix. SQLite TEXT uses BINARY collation and `AppUsers.uniqueKeys` is `{shopId, username}` (`app_users_table.dart`); `UserDao.getUserByLoginIdentifier` compares raw strings. Fixing requires normalized identifiers plus a new unique index/schema migration, which is outside this bugfix's scope and not reversible without a migration decision.

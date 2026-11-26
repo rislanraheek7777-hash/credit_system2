@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import '../../../../core/data/local/app_database.dart';
 import '../../../../core/data/local/tables/app_users_table.dart';
 import '../../../../core/permissions/app_permission.dart';
@@ -120,7 +121,23 @@ class UserDao extends DatabaseAccessor<AppDatabase> with _$UserDaoMixin {
   ) async {
     final passwordHash = _passwordHashService.hashPassword(plaintextPassword);
     final userWithHash = user.copyWith(passwordHash: passwordHash);
-    await into(appUsers).insert(_toCompanion(userWithHash));
+    try {
+      await into(appUsers).insert(_toCompanion(userWithHash));
+    } on sqlite.SqliteException catch (e) {
+      // The shop-scoped UNIQUE(shop_id, username) constraint is the only
+      // duplicate-key failure this insert can legitimately hit (the id is a
+      // freshly generated UUIDv4). Translate it to a domain failure so the
+      // UI never has to parse a raw SQLite message.
+      final isDuplicateUser =
+          e.extendedResultCode ==
+                  sqlite.SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE ||
+          (e.message.startsWith('UNIQUE constraint failed') &&
+              e.message.contains('app_users.shop_id, app_users.username'));
+      if (isDuplicateUser) {
+        throw const DuplicateUserException();
+      }
+      rethrow;
+    }
   }
 
   /// Updates a user's role and granular permissions within a specific [shopId].

@@ -10,6 +10,25 @@ class AppUserValidationException implements Exception {
   String toString() => 'AppUserValidationException: $message';
 }
 
+/// Thrown when an account with the same login identifier already exists
+/// within the shop tenant.
+///
+/// The data layer translates the shop-scoped `app_users` UNIQUE constraint
+/// into this domain exception so presentation code never has to interpret a
+/// raw SQLite error message.
+class DuplicateUserException implements Exception {
+  final String message;
+  const DuplicateUserException([
+    this.message =
+        'A user with the same email or phone number already exists in this shop.',
+  ]);
+
+  // Keep other call sites (shop creation, staff form) user-friendly too: they
+  // currently interpolate exception.toString() directly into their UI.
+  @override
+  String toString() => message;
+}
+
 /// Clean architecture domain entity representing a counter staff or shop owner user (Story 1.7).
 @immutable
 class AppUser {
