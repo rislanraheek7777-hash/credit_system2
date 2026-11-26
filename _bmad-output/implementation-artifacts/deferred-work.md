@@ -267,3 +267,22 @@
 
 - Planning artifact reconciliation for 2026-11-26 permission/settle-policy changes remains incomplete. PRD/epics/architecture/EXPERIENCE/AGENTS and related specs still need reconciliation with the authoritative decision; `sprint-status.yaml` action items 108-112 remain open. Deferred: requires agent-context/spec/planning doc edits and PO/architect confirmation of authoritative policy, especially whether `approveCorrections` remains owner-only (code currently contradicts spec/proposal).
 - Profile settle flow removed from Customer Profile (scope/intent ambiguity) [customer_profile_screen.dart]. Deferred: decide later — human to confirm whether profile settle removal is intentional; if intentional reconcile spec/UX/AC, if not restore profile settle entry. Sources: acceptance-auditor, edge-case-hunter, blind-hunter.
+
+## Deferred from: bmad-build review of spec-customer-soft-delete-settled-credits.md (2026-11-26)
+
+- source_spec: `spec-customer-soft-delete-settled-credits.md`
+  summary: The uncommitted 5.6/ungating bundle still contradicts its own frozen spec, adjustment-screen wording, payment-screen gating, DAO disbursement/audit/idempotency/self-review behavior, and test coverage (Blind Hunter findings 1, 2, 3, 5, 6, 7, 8, 9, 13, 14, 15).
+  evidence: These are real but pre-existing in the working tree and unrelated to delete eligibility; reconciling them needs a separate correct-course decision and changes to specs/agent context, not this feature. Examples: `spec-5-6-...partial-forgiveness.md` frozen body still says `pending_approval`; `credit_adjustment_action.dart` docs still describe owner approval; `correction_dao.dart` sets `workflow_status='disbursed'` on immediate full forgiveness and uses a fresh UUIDv4 sync idempotency key.
+  severity_if_true: high/medium — unverified; would require reading the full ungating change bundle against PRD/architecture to settle.
+
+- source_spec: `spec-customer-soft-delete-settled-credits.md`
+  summary: Two different actions are both labelled "Settle" on the customer profile and payment screen (payment settlement vs. balance forgiveness), so staff cannot distinguish them by label.
+  evidence: `credit_adjustment_action.dart:79` and `payment_screen.dart:458`; the widget test now asserts `find.text('Settle'), findsWidgets`. This was the human's explicit "only change the name" instruction for the earlier rename; reversing it needs a product decision.
+
+- source_spec: `spec-customer-soft-delete-settled-credits.md`
+  summary: `sprint-status.yaml` still contains a trailing-space story key, wrapped action strings, absolute Windows `ref:` values, a retrospective marked `done` despite a `rejected` verdict, and retro item IDs starting at 5.
+  evidence: Pre-existing YAML debt visible in the diff; this change only added one new action item, which was normalized to a single line. Fixing the rest edits unrelated user work and needs PO/DEV confirmation.
+
+- source_spec: `spec-customer-soft-delete-settled-credits.md`
+  summary: A soft-deleted customer whose settled credit still has collateral in custody or open follow-ups disappears from search/pickers, potentially stranding physical custody work.
+  evidence: maybe-false — no navigation path from customer search to `CollateralCustodyReturnScreen` was found in `lib/`, so current reachability is unproven. If true it would be medium/high; settle by tracing collateral-return and follow-up entry points in a future review, then decide whether custody should block delete or remain reachable by credit ID.

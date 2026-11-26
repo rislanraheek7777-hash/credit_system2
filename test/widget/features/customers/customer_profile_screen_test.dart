@@ -1295,6 +1295,47 @@ void main() {
       await db.close();
     });
 
+    testWidgets('owner sees an enabled Delete customer action when all '
+        'credits are settled', (WidgetTester tester) async {
+      final db = await openTestDatabase();
+      await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
+      final now = DateTime.now().toUtc();
+      await insertCredit(
+        db,
+        Credit(
+          id: 'credit-delete-settled-1',
+          shopId: shopId,
+          customerId: customerId,
+          principalCents: 250000,
+          balanceCents: 0,
+          status: CreditStatus.settled,
+          workflowStatus: CreditWorkflowStatus.disbursed,
+          dueDate: now.add(const Duration(days: 30)),
+          createdAt: now,
+          settledAt: now,
+        ),
+      );
+
+      await tester.pumpWidget(
+        profileScreen(
+          db: db,
+          shopId: shopId,
+          customerId: customerId,
+          role: AppRole.shopOwner,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('delete_customer_button')), findsOneWidget);
+      expect(deleteButton(tester).onPressed, isNotNull);
+      expect(
+        find.byKey(const Key('delete_customer_blocked_message')),
+        findsNothing,
+      );
+
+      await db.close();
+    });
+
     testWidgets('non-owner roles do not see the delete action', (
       WidgetTester tester,
     ) async {
@@ -1346,7 +1387,7 @@ void main() {
       await db.close();
     });
 
-    testWidgets('owner with credit history sees a disabled action and a '
+    testWidgets('owner with unsettled credits sees a disabled action and a '
         'blocking explanation', (WidgetTester tester) async {
       final db = await openTestDatabase();
       await seedShopAndCustomer(db, shopId: shopId, customerId: customerId);
@@ -1369,7 +1410,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Cannot delete: this customer has credit history.'),
+        find.text('Cannot delete: this customer has unsettled credits.'),
         findsOneWidget,
       );
 

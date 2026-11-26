@@ -629,6 +629,23 @@ void main() {
           );
     }
 
+    Future<void> insertActiveCredit(int customerId) async {
+      final now = DateTime.now().toUtc();
+      await db.into(db.credits).insert(
+            CreditsCompanion(
+              id: Value('credit-$customerId-active'),
+              shopId: Value(shopAlphaId),
+              customerId: Value(customerId),
+              principalCents: Value(250000),
+              balanceCents: Value(250000),
+              status: Value('active'),
+              workflowStatus: Value('disbursed'),
+              dueDate: Value(now),
+              createdAt: Value(now),
+            ),
+          );
+    }
+
     Future<DateTime?> readDeletedAt(int customerId) async {
       final row = await (db.select(db.customers)
             ..where((c) => c.id.equals(customerId)))
@@ -636,9 +653,23 @@ void main() {
       return row.deletedAt;
     }
 
-    test('a credit row of a non-active status blocks deletion', () async {
+    test('a settled credit allows deletion', () async {
       final id = await seedCustomer();
       await insertSettledCredit(id);
+
+      await customerDao.softDeleteCustomer(
+        actor: alphaOwner(),
+        shopId: shopAlphaId,
+        customerId: id,
+      );
+
+      expect(await readDeletedAt(id), isNotNull);
+      expect(await db.select(db.syncQueue).get(), hasLength(1));
+    });
+
+    test('a non-settled credit blocks deletion', () async {
+      final id = await seedCustomer();
+      await insertActiveCredit(id);
 
       await expectLater(
         () => customerDao.softDeleteCustomer(

@@ -466,13 +466,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   /// The soft delete is written locally and queued in `sync_queue`
   /// (`pending_server_ack`, audit category 1, `customer_soft_deleted`); it
   /// works offline like every other local-first write and syncs on the next
-  /// connection. A customer with at least one credit row of any status is
-  /// not eligible and cannot be deleted.
+  /// connection. A customer with any non-settled credit row is not eligible
+  /// and cannot be deleted.
   Future<void> _deleteCustomer() async {
-    if (_credits.isNotEmpty) {
+    if (_credits.any((credit) => credit.status != CreditStatus.settled)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Cannot delete: this customer has credit history.'),
+          content: Text('Cannot delete: this customer has unsettled credits.'),
           duration: Duration(seconds: 3),
         ),
       );
@@ -622,7 +622,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     // active Shop Owner. The DAO re-checks the owner role server-of-truth style.
     final canDeleteCustomer =
         widget.currentUser.role.isOwner && widget.currentUser.isActive;
-    final deleteBlockedByCredits = _credits.isNotEmpty;
+    final deleteBlockedByCredits =
+        _credits.any((credit) => credit.status != CreditStatus.settled);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Customer Profile')),
@@ -688,8 +689,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   if (canDeleteCustomer)
                     OutlinedButton.icon(
                       key: const Key('delete_customer_button'),
-                      // Disabled while the customer has credit history: any
-                      // credit row, in any status, blocks deletion.
+                      // Disabled while the customer has unsettled credit
+                      // history: only settled credits (or none) allow delete.
                       onPressed: (deleteBlockedByCredits || _isDeleting)
                           ? null
                           : _deleteCustomer,
@@ -705,7 +706,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 8.0),
                 child: Text(
-                  'Cannot delete: this customer has credit history.',
+                  'Cannot delete: this customer has unsettled credits.',
                   key: Key('delete_customer_blocked_message'),
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),

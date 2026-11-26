@@ -15,13 +15,13 @@ context: []
 
 **Problem:** Counter staff can register and edit customers, but there is no way to remove an erroneous or test customer. A customer who has never had a credit carries no financial history, ledger, or collateral obligations, yet remains in search results forever.
 
-**Approach:** Add a shop-owner-gated "Delete customer" action to the customer profile screen, eligible only when the customer has zero credit records. Deletion is a soft delete (`customers.deleted_at` timestamp), not a hard `DELETE`: the row is retained for audit/FX integrity, hidden from all lists and search, and the action is recorded in the append-only audit trail. Hard deletion is impossible anyway — `credits.customer_id`, `collateral_items.customer_id`, and `customer_follow_ups.customer_id` all use `ON DELETE RESTRICT`.
+**Approach:** Add a shop-owner-gated "Delete customer" action to the customer profile screen, eligible only when the customer has zero credit records or every credit record has status `settled`. Deletion is a soft delete (`customers.deleted_at` timestamp), not a hard `DELETE`: the row is retained for audit/FX integrity, hidden from all lists and search, and the action is recorded in the append-only audit trail. Hard deletion is impossible anyway — `credits.customer_id`, `collateral_items.customer_id`, and `customer_follow_ups.customer_id` all use `ON DELETE RESTRICT`.
 
 ## Boundaries & Constraints
 
 **Always:**
 - Soft delete only via a new nullable `customers.deleted_at` column, added by a `from < 27` Drift migration step (`schemaVersion => 27`) plus a `drift_migration_v27_test.dart` following the v26 test pattern.
-- Eligibility check must consider ALL credit rows for the customer regardless of status (active, overdue, settled, cancelled, pending-disbursement workflow). Any credit row blocks deletion.
+- Eligibility check must consider ALL credit rows for the customer regardless of status. A credit row blocks deletion unless its status is `settled`; a customer with no credits or only settled credits is eligible.
 - Delete action is re-checked server-of-truth style in the DAO/handler layer via `AuthorizationGuard` (owner-administrative pattern), not only by hiding the button in the UI.
 - Audit record written on delete: category 1 (Customer creation and profile edits), `actionType` such as `customer_soft_deleted`, `targetEntityType: customer`, with shop/customer scope — mirror the CreditDao audit + `sync_queue` (`pending_server_ack`) pattern.
 - Deleted customers are excluded from `CustomerDao.searchCustomers`, `getCustomersByShopId`, duplicate-phone/NIC reuse checks as applicable, and any list/picker that reads customers.
@@ -38,19 +38,19 @@ context: []
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| Happy path | Owner views customer with zero credits | "Delete customer" button visible; confirm dialog → soft delete succeeds; audit event recorded; navigates back; customer absent from search | N/A |
-| Customer has credits | Any credit row exists (any status) | Delete button disabled or shows blocking explanation; no deletion path reachable | Blocking snackbar/dialog naming the restriction |
+| Happy path | Owner views customer with zero credits, or with credits whose status is all `settled` | "Delete customer" button visible; confirm dialog → soft delete succeeds; audit event recorded; navigates back; customer absent from search | N/A |
+| Customer has unsettled credits | Any credit row whose status is not `settled` (active, overdue, cancelled, pending-disbursement) | Delete button disabled or shows blocking explanation; no deletion path reachable | Blocking snackbar/dialog naming the unsettled-credit restriction |
 | Non-owner staff | Manager/cashier/custom role | Delete button not rendered | N/A |
 | Offline | Owner, offline session | Soft delete applied locally; customer gone from local search; audit entry queued `pending_server_ack`; syncs on reconnect | N/A |
 | Already deleted | `deleted_at != null` | Customer never appears in search/lists/pickers | N/A |
 | Confirmation declined | Owner taps delete, cancels | Nothing changes | N/A |
 
-## Decisions (human-approved 2026-11-19)
+## Decisions (human-approved 2026-11-19; eligibility renegotiated 2026-11-26)
 
-1. **Eligibility — A:** Zero credits ever, of any status. Only customers with no financial footprint can be soft-deleted.
+1. **Eligibility — B (2026-11-26):** No non-settled credit rows. Zero credits or only `settled` credits are eligible; any active, overdue, cancelled, or pending-disbursement credit blocks deletion.
 2. **Gate — A:** Shop Owner only, enforced via `AuthorizationGuard.checkOwnerAdministrativeAction` (owner-administrative pattern); no new permission.
 3. **Visibility — A:** Soft-deleted customers are excluded from search, lists, and pickers everywhere; the profile is unreachable in-app.
-4. **Offline behavior — V1 (renegotiated 2026-11-19):** The original decision blocked deletion offline (sensitive-administrative-action rule). The human re-negotiated: deletion now works offline as a local-first write — applied in local Drift immediately, audit entry queued `pending_server_ack`, server syncs on reconnect. The owner gate and zero-credit eligibility still hold; the confirmation dialog now states the sync behavior. Concurrent-credit-on-another-device before sync ack is an accepted limitation (no server-side customers enforcement exists yet).
+4. **Offline behavior — V1 (renegotiated 2026-11-19):** The original decision blocked deletion offline (sensitive-administrative-action rule). The human re-negotiated: deletion now works offline as a local-first write — applied in local Drift immediately, audit entry queued `pending_server_ack`, server syncs on reconnect. The owner gate and eligibility rule still hold; the confirmation dialog now states the sync behavior. Concurrent-credit-on-another-device before sync ack is an accepted limitation (no server-side customers enforcement exists yet).
 
 </frozen-after-approval>
 
@@ -62,7 +62,7 @@ context: []
 - `lib/core/data/local/app_database.dart` -- `schemaVersion => 27`; add `if (from < 27)` step adding `deleted_at` column; mirror v26 pattern (~line 1020).
 - `test/unit/core/data/local/drift_migration_v27_test.dart` -- new, modeled on `drift_migration_v26_test.dart`.
 - `lib/core/permissions/authorization_guard.dart` (lines ~68-83) -- reuse `checkOwnerAdministrativeAction`; do NOT add a new `AppPermission`.
-- `lib/features/customers/data/daos/credit_dao.dart` -- reference only: zero-credit eligibility = `getCreditsByCustomerId` returns empty; also the audit + `sync_queue` write pattern (~lines 315-355, 554+) to mirror for the audit event.
+- `lib/features/customers/data/daos/credit_dao.dart` -- reference only: eligibility = no credit row whose status is not `settled`; also the audit + `sync_queue` write pattern (~lines 315-355, 554+) to mirror for the audit event.
 - `lib/features/audit/domain/models/audit_event_record.dart` -- category 1 title already exists ("Customer creation and profile edits"); use it, no new category.
 - `lib/features/customer_search_screen.dart` (really `lib/features/customers/presentation/customer_search_screen.dart:387-399`) -- navigation entry point; no result plumbing needed, just pop.
 - `lib/features/customers/data/services/customer_registration_service.dart` -- photo reference (`PhotoStorageService.deletePhotoIfExists`, ~line 259) — do NOT delete photos in this scope (soft delete must stay reversible); note in implementation.
@@ -75,13 +75,13 @@ context: []
 - [x] `lib/core/data/local/app_database.dart` -- bump `schemaVersion` to 27, add `if (from < 27)` `addColumn` step -- migrate existing installs
 - [x] `test/unit/core/data/local/drift_migration_v27_test.dart` -- new migration test modeled on v26 -- lock the schema delta
 - [x] `lib/features/customers/data/daos/customer_dao.dart` -- add `softDeleteCustomer(shopId, customerId)` with `AuthorizationGuard` owner re-check and audit write (category 1, `customer_soft_deleted`); filter `deletedAt == null` in list/search queries -- domain integrity + auditability
-- [x] `lib/features/customers/presentation/customer_profile_screen.dart` -- add owner-gated "Delete customer" button in the actions `Wrap`; disable/block with explanation when `_credits.isNotEmpty`; confirm dialog; pop on success; block when offline -- user-facing action
+- [x] `lib/features/customers/presentation/customer_profile_screen.dart` -- add owner-gated "Delete customer" button in the actions `Wrap`; disable/block with explanation when any credit status is not `settled`; confirm dialog; pop on success; block when offline -- user-facing action
 - [x] `test/widget/features/customers/customer_profile_screen_test.dart` -- cover gating matrix, dialog confirm/cancel, ineligible state -- regression protection
 - [x] Verify no other customer-list queries leak soft-deleted rows (grep for `customers` table reads across `lib/`) -- consistency
 
 **Acceptance Criteria:**
-- Given a shop owner viewing a customer with zero credit rows of any status, when they tap "Delete customer" and confirm, then the customer row is soft-deleted (`deleted_at` set), an audit event (category 1) is recorded, and the customer no longer appears in search.
-- Given a customer with at least one credit row of any status, when any user opens the profile, then deletion is not possible.
+- Given a shop owner viewing a customer with zero credit rows, or with credit rows whose status is all `settled`, when they tap "Delete customer" and confirm, then the customer row is soft-deleted (`deleted_at` set), an audit event (category 1) is recorded, and the customer no longer appears in search.
+- Given a customer with at least one credit row whose status is not `settled`, when any user opens the profile, then deletion is not possible.
 - Given a non-owner authenticated staff member, when they open any customer profile, then no delete action is rendered.
 - Given an offline session, when the owner confirms deletion, then the customer is soft-deleted locally, an audit entry is queued `pending_server_ack`, and the customer no longer appears in local search.
 - Given an existing database at schema v26, when the app upgrades to v27, then the migration applies cleanly and prior data is intact.
@@ -100,6 +100,10 @@ context: []
 - `drift_migration_v26_test.dart` (untracked, in-flight 5.6) assertions bumped 26->27 with a clarifying note; other prior migration tests bumped mechanically.
 
 ## Spec Change Log
+
+| Date | Change |
+|------|--------|
+| 2026-11-26 | Human decision: customers whose credit rows are all `settled` are eligible for soft delete. Overrides the 2026-11-19 "zero credits ever, any status" eligibility decision; owner gate, soft-delete mechanics, audit, and schema are unchanged. |
 
 ## Review Triage Log
 

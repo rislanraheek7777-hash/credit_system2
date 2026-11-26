@@ -110,6 +110,10 @@ action_items:
     action: "Correct Course 2026-11-26: settle/payment/correction-request/propose-adjustment actions enabled for every active role (recordPayments and requestCorrections ungated in UI and DAOs); planning artifacts reconciled — see sprint-change-proposal-2026-11-26.md"
     owner: "Product Owner / Developer"
     status: open
+  - epic: 2
+    action: "Correct Course 2026-11-26: customer soft delete enabled when all credit rows are settled (zero credits still qualifies; any non-settled credit blocks) — see sprint-change-proposal-2026-11-26-customer-delete-settled-credits.md"
+    owner: "Developer"
+    status: open
   - epic: 1
     action: "Complete remaining Acceptance Criteria for Story 1.1 (Drift SQLite and PostgreSQL minor unit mapping layers)"
     owner: "Developer"

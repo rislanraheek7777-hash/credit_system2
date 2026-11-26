@@ -7,6 +7,7 @@ import '../../../../core/data/local/tables/customers_table.dart';
 import '../../../../core/permissions/authorization_guard.dart';
 import '../../../../features/auth/domain/models/app_user.dart';
 import '../../domain/models/customer.dart';
+import '../../domain/models/credit.dart';
 
 part 'customer_dao.g.dart';
 
@@ -195,15 +196,14 @@ class CustomerDao extends DatabaseAccessor<AppDatabase> with _$CustomerDaoMixin 
   /// with [AuthorizationGuard.checkOwnerAdministrativeAction] — the owner-
   /// administrative pattern — independent of any UI gating.
   ///
-  /// Eligibility is re-checked here as well: any credit row for the customer,
-  /// in any status (including pending-disbursement workflow agreements),
-  /// blocks the deletion.
+  /// Eligibility is re-checked here as well: a credit row blocks deletion
+  /// unless its status is `settled` (zero credits also qualifies).
   ///
   /// Records a local audit/sync queue entry atomically with the update
   /// (category 1 — Customer creation and profile edits — `customer_soft_deleted`,
   /// `pending_server_ack`). Throws [PermissionDeniedException] for inactive or
   /// non-owner actors, and [StateError] when the customer does not exist, is
-  /// already deleted, or has at least one credit row.
+  /// already deleted, or has at least one non-settled credit row.
   Future<void> softDeleteCustomer({
     required AppUser actor,
     required String shopId,
@@ -239,17 +239,17 @@ class CustomerDao extends DatabaseAccessor<AppDatabase> with _$CustomerDaoMixin 
         );
       }
 
-      final creditQuery = select(db.credits)
-        ..where((credit) =>
-            credit.shopId.equals(shopId) &
-            credit.customerId.equals(customerId));
-      creditQuery.limit(1);
-      final creditRows = await creditQuery.get();
-      if (creditRows.isNotEmpty) {
+      final creditRows = await (select(db.credits)
+            ..where((credit) =>
+                credit.shopId.equals(shopId) &
+                credit.customerId.equals(customerId)))
+          .get();
+      if (creditRows.any(
+          (credit) => credit.status != CreditStatus.settled.value)) {
         throw StateError(
           'Cannot delete customer: customer ID "$customerId" has at least one '
-          'credit agreement (any status). Customers with financial history '
-          'must be retained.',
+          'unsettled credit agreement. Only customers with no credits or all '
+          'settled credits may be deleted.',
         );
       }
 
