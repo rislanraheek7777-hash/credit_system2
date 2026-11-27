@@ -474,9 +474,8 @@ void main() {
     await db.close();
   });
 
-  test('proposals are refused on pending-disbursement, cancelled and zero-balance credits', () async {
+  test('proposals are refused on cancelled and zero-balance credits', () async {
     for (final scenario in [
-      ({'status': 'active', 'workflowStatus': 'pending_disbursement'}),
       ({'status': 'cancelled', 'workflowStatus': 'cancelled'}),
       ({'status': 'active', 'workflowStatus': 'disbursed'}),
     ]) {
@@ -508,6 +507,39 @@ void main() {
 
       await db.close();
     }
+  });
+
+  test('proposals on pending-disbursement credits are accepted and approvable', () async {
+    final db = await seedCredit(workflowStatus: 'pending_disbursement');
+    final dao = CorrectionDao(db);
+    final now = DateTime.now().toUtc();
+
+    final correction = await dao.requestCorrection(
+      actor: managerActor(),
+      idempotencyKey: const Uuid().v4(),
+      creditId: creditId,
+      originalPaymentId: null,
+      amount: Money.fromCents(50000),
+      reason: 'Forgiveness requested before cash handover.',
+      requestedAt: now,
+      direction: CorrectionDao.directionCredit,
+    );
+    expect(correction.isPending, isTrue);
+
+    final approved = await dao.approveCorrection(
+      actor: ownerActor(),
+      idempotencyKey: const Uuid().v4(),
+      correctionId: correction.id,
+      reviewedAt: now,
+    );
+    expect(approved.isApproved, isTrue);
+
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 250000);
+    expect(credit.correctionPending, isFalse);
+    expect(credit.workflowStatus, CreditWorkflowStatus.pendingDisbursement);
+
+    await db.close();
   });
 
   test('a payment correction on a settled credit is exempt from the eligibility gate (Story 5.5)', () async {
@@ -709,6 +741,140 @@ void main() {
     final credit = await CreditDao(db).getCreditById(shopId, creditId);
     expect(credit!.balanceCents, 0);
     expect(credit.status, CreditStatus.settled);
+
+    await db.close();
+  });
+
+  test('applyImmediately records an approved adjustment, ledger and new balance',
+      () async {
+    final db = await seedCredit();
+    final now = DateTime.now().toUtc();
+    final dao = CorrectionDao(db);
+
+    final correction = await dao.requestCorrection(
+      actor: managerActor(),
+      idempotencyKey: const Uuid().v4(),
+      creditId: creditId,
+      originalPaymentId: null,
+      amount: Money.fromCents(50000),
+      reason: 'Immediate forgiveness at the counter.',
+      requestedAt: now,
+      direction: CorrectionDao.directionCredit,
+      applyImmediately: true,
+    );
+
+    expect(correction.isApproved, isTrue);
+    expect(correction.resultingBalanceCents, 250000);
+    expect(await dao.getCorrectionsByStatus(shopId, 'pending_approval'), isEmpty);
+
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 250000);
+    expect(credit.correctionPending, isFalse);
+
+    final ledger = await dao.getLedgerEntriesByCredit(shopId, creditId);
+    expect(ledger, hasLength(1));
+    expect(ledger.single.entryType, CreditLedgerEntryType.adjustmentCredit);
+    expect(ledger.single.preBalanceCents, 300000);
+    expect(ledger.single.postBalanceCents, 250000);
+    expect(ledger.single.correctionId, correction.id);
+
+    final auditRows = await (db.select(
+      db.syncQueue,
+    )..where((s) => s.actionType.equals('approve_correction'))).get();
+    expect(auditRows, hasLength(1));
+    final payload = jsonDecode(auditRows.single.payloadJson) as Map<String, dynamic>;
+    expect(payload['action'], 'approve_immediate');
+    expect(payload['actorId'], managerId);
+    expect(payload['newBalanceCents'], 250000);
+
+    await db.close();
+  });
+
+  test('applyImmediately is idempotent for a re-transmitted request', () async {
+    final db = await seedCredit();
+    final now = DateTime.now().toUtc();
+    final dao = CorrectionDao(db);
+    final key = const Uuid().v4();
+
+    final first = await dao.requestCorrection(
+      actor: managerActor(),
+      idempotencyKey: key,
+      creditId: creditId,
+      originalPaymentId: null,
+      amount: Money.fromCents(50000),
+      reason: 'Immediate forgiveness at the counter.',
+      requestedAt: now,
+      direction: CorrectionDao.directionCredit,
+      applyImmediately: true,
+    );
+    final second = await dao.requestCorrection(
+      actor: managerActor(),
+      idempotencyKey: key,
+      creditId: creditId,
+      originalPaymentId: null,
+      amount: Money.fromCents(50000),
+      reason: 'Immediate forgiveness at the counter.',
+      requestedAt: now,
+      direction: CorrectionDao.directionCredit,
+      applyImmediately: true,
+    );
+
+    expect(second.id, first.id);
+    expect(await dao.getCorrectionsByStatus(shopId, 'approved'), hasLength(1));
+    expect(await dao.getLedgerEntriesByCredit(shopId, creditId), hasLength(1));
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 250000);
+
+    await db.close();
+  });
+
+  test('applyImmediately settles a fully forgiven credit', () async {
+    final db = await seedCredit();
+    final now = DateTime.now().toUtc();
+    final dao = CorrectionDao(db);
+
+    await dao.requestCorrection(
+      actor: managerActor(),
+      idempotencyKey: const Uuid().v4(),
+      creditId: creditId,
+      originalPaymentId: null,
+      amount: Money.fromCents(300000),
+      reason: 'Insolvent customer; forgive the full balance.',
+      requestedAt: now,
+      direction: CorrectionDao.directionCredit,
+      applyImmediately: true,
+    );
+
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 0);
+    expect(credit.status, CreditStatus.settled);
+    expect(credit.settledAt, isNotNull);
+    expect(credit.correctionPending, isFalse);
+
+    await db.close();
+  });
+
+  test('applyImmediately is rejected for a payment correction', () async {
+    final db = await seedCredit();
+    final dao = CorrectionDao(db);
+
+    await expectLater(
+      dao.requestCorrection(
+        actor: managerActor(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        originalPaymentId: 'some-payment-id',
+        amount: Money.fromCents(50000),
+        reason: 'Immediate reversal attempt.',
+        requestedAt: DateTime.now().toUtc(),
+        direction: CorrectionDao.directionDebit,
+        applyImmediately: true,
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 300000);
 
     await db.close();
   });

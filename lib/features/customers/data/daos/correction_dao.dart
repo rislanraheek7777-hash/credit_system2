@@ -15,7 +15,6 @@ import '../../../../core/permissions/authorization_guard.dart';
 
 import '../../../../features/auth/domain/models/app_user.dart';
 import '../../domain/models/credit.dart';
-import '../../domain/services/receipt_service.dart';
 import 'package:uuid/uuid.dart';
 
 part 'correction_dao.g.dart';
@@ -42,12 +41,12 @@ part 'correction_dao.g.dart';
 /// decreases it — the partial forgiveness write-down), and an approved
 /// credit-direction adjustment exceeding the outstanding balance is rejected.
 ///
-/// Balance adjustments and correction proposals are only accepted for an
-/// eligible credit: cash disbursed (workflow `disbursed`), financial status
-/// `active` or `overdue`, and a positive outstanding balance (the same
-/// semantics as [ReceiptService.isEligibleForPayment]). Pending-disbursement,
-/// cancelled and settled/zero-balance credits are refused at proposal time
-/// and re-checked inside the transaction. When an approved adjustment drives
+/// Balance adjustments and correction proposals are only accepted for a
+/// credit in financial status `active` or `overdue` with a positive
+/// outstanding balance. Cash disbursement is not required (2026-11-26
+/// decision): pending-disbursement credits may be adjusted. Cancelled and
+/// settled/zero-balance credits are refused at proposal time and re-checked
+/// inside the transaction. When an approved adjustment drives
 /// the balance to exactly zero the credit transitions to `settled` with
 /// `settled_at` in the same transaction — it is never stranded as an active
 /// zero-balance credit. A `credit`-direction proposal may not reference an
@@ -144,20 +143,25 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   ///    a. Insert idempotency guard row in `sync_queue` (unique constraint on
   ///       `(shop_id, idempotency_key)` prevents duplicates).
   ///    b. Set `correctionPending = true` on the credit (activates the lock).
-  ///    c. Insert the `pending_approval` correction row.
-  ///    d. Insert the local audit/sync queue entry.
+  ///    c. Insert the correction row.
+  ///    d. When [applyImmediately] is true (adjustment proposals only), post
+  ///       the ledger entry, approve the row in the same transaction and apply
+  ///       the new balance instead of waiting for a separate approver.
+  ///    e. Insert the local audit/sync queue entry.
   ///
-  /// Returns the requested [CreditCorrection].
+  /// Returns the recorded [CreditCorrection]: `pending_approval` by default,
+  /// or `approved` when [applyImmediately] is true.
   ///
   /// Throws [PermissionDeniedException] when the actor is deactivated.
   /// Throws [ArgumentError] when [idempotencyKey], [creditId], [reason] is
   /// blank, [amount] is not positive, [direction] is not 'debit' or
-  /// 'credit', or a `credit`-direction proposal references a non-null
-  /// [originalPaymentId] (rejected combination).
+  /// 'credit', a `credit`-direction proposal references a non-null
+  /// [originalPaymentId] (rejected combination), or [applyImmediately] is
+  /// requested for a payment correction.
   /// Throws [StateError] when the credit does not exist in the actor's shop,
-  /// is not eligible (disbursed workflow, `active`/`overdue` status, positive
-  /// balance), when a correction is already pending for that credit, or when
-  /// a `credit`-direction [amount] exceeds the outstanding balance. The
+  /// is not eligible (`active`/`overdue` status, positive balance), when a
+  /// correction is already pending for that credit, or when a
+  /// `credit`-direction [amount] exceeds the outstanding balance. The
   /// eligibility and over-balance checks are re-read inside the transaction.
   Future<CreditCorrection> requestCorrection({
     required AppUser actor,
@@ -168,6 +172,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     required String reason,
     required DateTime requestedAt,
     String direction = directionDebit,
+    bool applyImmediately = false,
   }) async {
     // --- Authorization: require an active user (no role/permission gate) ---
     if (!actor.isActive) {
@@ -217,6 +222,17 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
             'correction are mutually exclusive.',
       );
     }
+    // Immediate application is only valid for balance adjustments (no
+    // original payment). Payment corrections keep the review workflow.
+    if (applyImmediately && originalPaymentId != null) {
+      throw ArgumentError.value(
+        originalPaymentId,
+        'originalPaymentId',
+        'Immediate application is only available for balance adjustments; '
+            'an adjustment cannot reference an original payment.',
+      );
+    }
+
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) {
       throw ArgumentError.value(
@@ -245,11 +261,10 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
       );
     }
 
-    // --- Story 5.6 eligibility: disbursed workflow, active/overdue
-    //     status, positive balance (ReceiptService.isEligibleForPayment
-    //     semantics). Enforced here and re-checked in the transaction.
-    //     Payment corrections (Story 5.5) are exempt — they must work on
-    //     settled credits whose settling payment needs reversal. ---
+    // --- Story 5.6 eligibility: active/overdue status and positive balance.
+    //     Disbursement is not required. Enforced here and re-checked in the
+    //     transaction. Payment corrections (Story 5.5) are exempt — they must
+    //     work on settled credits whose settling payment needs reversal. ---
     if (originalPaymentId == null) {
       _checkAdjustmentEligibility(credit);
     }
@@ -379,7 +394,13 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         );
       }
 
-      // --- Insert the correction request row ---
+      // --- Insert the correction row. An immediate adjustment is recorded
+      //     as approved in the same transaction so no reviewer can see it as
+      //     pending and no balance can diverge from the ledger. ---
+      final adjustmentDelta = direction == directionCredit
+          ? -amount.minorUnits
+          : amount.minorUnits;
+      final newBalanceCents = currentCredit.balanceCents + adjustmentDelta;
       await into(creditCorrections).insert(
         CreditCorrectionsCompanion.insert(
           id: correctionId,
@@ -390,15 +411,94 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           correctionAmountCents: amount.minorUnits,
           direction: Value(direction),
           reason: cleanReason,
-          status: Value('pending_approval'),
-          reviewedByUserId: const Value.absent(),
-          reviewedAt: const Value.absent(),
+          status: Value(applyImmediately ? 'approved' : 'pending_approval'),
+          reviewedByUserId:
+              applyImmediately ? Value(actor.id) : const Value.absent(),
+          reviewedAt: applyImmediately ? Value(now) : const Value.absent(),
           rejectionReason: const Value.absent(),
-          resultingBalanceCents: const Value.absent(),
+          resultingBalanceCents: applyImmediately
+              ? Value(newBalanceCents)
+              : const Value.absent(),
           createdAt: now,
           updatedAt: now,
         ),
       );
+
+      if (applyImmediately) {
+        // --- Post the immutable ledger entry and the balance in the same
+        //     transaction. The lock was activated above, so the conditional
+        //     UPDATE also proves no concurrent writer changed the credit. ---
+        await into(creditLedgerEntries).insert(
+          CreditLedgerEntriesCompanion.insert(
+            id: const Uuid().v4(),
+            shopId: actor.shopId,
+            creditId: creditId,
+            originalPaymentId: const Value.absent(),
+            correctionId: Value(correctionId),
+            entryType: direction == directionCredit
+                ? 'adjustment_credit'
+                : 'adjustment_debit',
+            amountCents: amount.minorUnits,
+            preBalanceCents: currentCredit.balanceCents,
+            postBalanceCents: newBalanceCents,
+            reason: cleanReason,
+            recordedByUserId: actor.id,
+            recordedAt: now,
+            createdAt: now,
+          ),
+        );
+
+        final zeroBalance = newBalanceCents == 0;
+        final applied = await (update(credits)
+              ..where((l) =>
+                  l.shopId.equals(actor.shopId) &
+                  l.id.equals(creditId) &
+                  l.correctionPending.equals(true)))
+            .write(CreditsCompanion(
+          balanceCents: Value(newBalanceCents),
+          correctionPending: const Value(false),
+          status: zeroBalance ? const Value('settled') : const Value.absent(),
+          settledAt: zeroBalance ? Value(now) : const Value.absent(),
+          // Keep the settled-credit invariant used by payment readers.
+          workflowStatus:
+              zeroBalance ? const Value('disbursed') : const Value.absent(),
+        ));
+        if (applied == 0) {
+          throw StateError(
+            'Unable to apply adjustment: the correction lock on credit ID '
+            '"$creditId" was already lifted concurrently.',
+          );
+        }
+
+        await into(syncQueue).insert(
+          SyncQueueCompanion.insert(
+            id: const Uuid().v4(),
+            shopId: actor.shopId,
+            idempotencyKey: const Uuid().v4(),
+            entityType: correctionEntityType,
+            entityId: correctionId,
+            actionType: approveCorrectionActionType,
+            payloadJson: jsonEncode({
+              'auditCategory': 7,
+              'auditEvent': correctionAuditEvent,
+              'action': 'approve_immediate',
+              'actorId': actor.id,
+              'correctionId': correctionId,
+              'creditId': creditId,
+              'amountCents': amount.minorUnits,
+              'direction': direction,
+              'reason': cleanReason,
+              'previousBalanceCents': currentCredit.balanceCents,
+              'newBalanceCents': newBalanceCents,
+              'settled': zeroBalance,
+              'reviewedAt': now.toIso8601String(),
+              'shopId': actor.shopId,
+            }),
+            createdAt: now,
+            updatedAt: Value(now),
+          ),
+        );
+      }
 
       // --- Local audit/sync queue entry ---
       await into(syncQueue).insert(
@@ -1430,20 +1530,22 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
 
   /// Story 5.6 eligibility gate for correction/adjustment proposals.
   ///
-  /// A proposal may only be recorded for a credit whose cash has been
-  /// disbursed, whose financial status is `active` or `overdue`, and whose
-  /// outstanding balance is positive — the same semantics as
-  /// [ReceiptService.isEligibleForPayment]. Pending-disbursement, cancelled,
-  /// settled and zero-balance credits are refused. Throws [StateError] with
-  /// the reason.
+  /// A proposal may be recorded for any credit in `active` or `overdue`
+  /// status with a positive outstanding balance. Cash disbursement is not
+  /// required (2026-11-26 decision): a pending-disbursement credit may be
+  /// adjusted before the handover is confirmed. Cancelled, settled and
+  /// zero-balance credits are refused. Throws [StateError] with the reason.
   void _checkAdjustmentEligibility(Credit credit) {
-    if (!ReceiptService().isEligibleForPayment(credit)) {
+    final eligible = (credit.status == CreditStatus.active ||
+            credit.status == CreditStatus.overdue) &&
+        credit.balanceCents > 0;
+    if (!eligible) {
       throw StateError(
         'Cannot request correction: credit ID "${credit.id}" is not eligible '
-        'for an adjustment. The credit must be disbursed, in active or '
-        'overdue status and with a positive outstanding balance (current '
-        'workflow: ${credit.workflowStatus.value}, status: '
-        '${credit.status.value}, balance: ${credit.balanceCents}).',
+        'for an adjustment. The credit must be in active or overdue status '
+        'and have a positive outstanding balance (current workflow: '
+        '${credit.workflowStatus.value}, status: ${credit.status.value}, '
+        'balance: ${credit.balanceCents}).',
       );
     }
   }

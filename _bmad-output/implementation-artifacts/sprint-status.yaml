@@ -30,7 +30,7 @@
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 
 generated: 10-14-2026 13:02
-last_updated: 11-26-2026 00:00
+last_updated: 11-26-2026 23:53
 project: credit_system
 project_key: CS
 tracking_system: file-system
@@ -47,7 +47,7 @@ development_status:
   1-7-counter-staff-administration-14-permission-rbac-configuratio: done
   1-8-staff-authentication-session-management-server-enforced-revo: done
   1-9-platform-administrator-governance-cross-tenant-access-restri: done
-  epic-1-retrospective: optional
+  epic-1-retrospective: done
 
   epic-2: done
   2-1-reusable-customer-profile-data-schema-persistence: done
@@ -56,22 +56,23 @@ development_status:
   2-4-shop-scoped-duplicate-customer-detection-shared-phone-resolu: done
   2-5-customer-search-credit-navigation-multi-credit-target-selection: done
   2-6-server-side-sensitive-customer-data-masking-rbac-enforcement: done
-  epic-2-retrospective: optional
+  epic-2-retrospective: done
 
-  epic-3: done
+  epic-3: in-progress
   3-1-multi-item-collateral-relational-schema-decimal-weight-calib: done
   3-2-mandatory-collateral-photographic-capture-forensic-inspectio: done
   3-3-collateral-photo-missing-exception-request-shop-owner-overri: done
   3-4-decoupled-per-item-custody-state-machine-physical-handover-v: done
   3-5-collateral-exception-state-shop-owner-administrative-closure: done
-  epic-3-retrospective: optional
+  3-6-restore-per-item-photo-gate-and-owner-exception-workflow: backlog
+  epic-3-retrospective: done
 
   epic-4: done
   4-1-credit-agreement-data-model-zero-interest-principal-tracking: done
   4-2-credit-term-selection-preliminary-due-date-display: done
   4-3-decoupled-cash-disbursement-confirmation-official-due-date-c: done
   4-4-credit-agreement-documentation-draft-agreements-cash-disbursem: done
-  epic-4-retrospective: optional
+  epic-4-retrospective: done
 
   epic-5: in-progress
   5-1-payment-submission-anti-overpayment-validation-settlement-tr: done
@@ -79,15 +80,16 @@ development_status:
   5-3-payment-idempotency-concurrency-control-correction-pending-l: done
   5-4-immutable-receipt-snapshot-model-watermarked-reprints-audit: done
   5-5-controlled-financial-correction-shop-owner-reversal-approval: done
-  5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness: done
-  epic-5-retrospective: optional
+  5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness: 
+    done
+  epic-5-retrospective: done
 
   epic-6: done
   6-1-automated-local-midnight-overdue-evaluation-badging-engine: done
   6-2-shop-owner-due-date-extension-workflow-history-chain: done
   6-3-delinquency-customer-follow-up-promise-to-pay-logging: done
   6-4-structured-owner-case-resolution-collateral-disposition-gove: done
-  epic-6-retrospective: optional
+  epic-6-retrospective: done
 
   epic-7: done
   7-1-shop-owner-real-time-cash-reconciliation-portfolio-dashboard: done
@@ -95,26 +97,1050 @@ development_status:
   7-3-database-enforced-append-only-audit-trail-viewer-immutabilit: done
   7-4-automated-security-verification-rbac-boundary-test-gates: done
   7-5-continuous-wal-archiving-s3-object-versioning-disaster-recov: done
-  epic-7-retrospective: optional
+  epic-7-retrospective: done
 
   epic-8: done
   8-1-optional-item-receipts-origination-and-terminology: done
-  epic-8-retrospective: optional
+  epic-8-retrospective: done
 
 action_items:
   - epic: 5
-    action: "Correct Course 2026-11-17: staff-proposed, owner-approved balance adjustments (partial forgiveness) approved - see Story 5.6 and sprint-change-proposal-2026-11-17.md"
+    action: "Correct Course 2026-11-17: staff-proposed, owner-approved balance adjustments
+      (partial forgiveness) approved - see Story 5.6 and sprint-change-proposal-2026-11-17.md"
     owner: "Product Owner / Developer"
     status: open
   - epic: 5
-    action: "Correct Course 2026-11-26: settle/payment/correction-request/propose-adjustment actions enabled for every active role (recordPayments and requestCorrections ungated in UI and DAOs); planning artifacts reconciled — see sprint-change-proposal-2026-11-26.md"
+    action: "Correct Course 2026-11-26: settle/payment/correction-request/propose-adjustment
+      actions enabled for every active role (recordPayments and requestCorrections
+      ungated in UI and DAOs); planning artifacts reconciled — see sprint-change-proposal-2026-11-26.md"
     owner: "Product Owner / Developer"
     status: open
   - epic: 2
-    action: "Correct Course 2026-11-26: customer soft delete enabled when all credit rows are settled (zero credits still qualifies; any non-settled credit blocks) — see sprint-change-proposal-2026-11-26-customer-delete-settled-credits.md"
+    action: "Correct Course 2026-11-26: customer soft delete enabled when all credit
+      rows are settled (zero credits still qualifies; any non-settled credit blocks)
+      — see sprint-change-proposal-2026-11-26-customer-delete-settled-credits.md"
     owner: "Developer"
     status: open
   - epic: 1
-    action: "Complete remaining Acceptance Criteria for Story 1.1 (Drift SQLite and PostgreSQL minor unit mapping layers)"
+    action: "Complete remaining Acceptance Criteria for Story 1.1 (Drift SQLite and
+      PostgreSQL minor unit mapping layers)"
     owner: "Developer"
     status: done
+  - epic: 3
+    action: "Correct Course 2026-11-26-photo-rule: decision applied; mandatory
+      per-item photograph gate and owner exception workflow restored via Story 3.6;
+      see sprint-change-proposal-2026-11-26-photo-rule.md"
+    owner: "Product Owner / Developer"
+    status: done
+  - id: "epic-1-retro-item-5-move-jwt-signing-to-a-server-held-secret"
+    epic: 1
+    action: "Move JWT signing to a server-held secret; remove compile-time JWT_SECRET
+      and the known placeholder fallback; add iat/nbf checks"
+    owner: "Security Lead / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-6-make-auth-refresh-fail-closed-when-the-a"
+    epic: 1
+    action: "Make auth refresh fail closed when the authoritative DB check cannot
+      run; mark offline-only refreshes explicitly and require revalidation before
+      privileged operations"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-7-fix-the-cross-tenant-owner-bypass-in-aud"
+    epic: 1
+    action: "Fix the cross-tenant owner bypass in AuditTrailService.getAuditEvents
+      and add a negative test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-8-verify-and-fix-tenant-context-setting-ag"
+    epic: 1
+    action: "Verify and fix tenant-context setting against real PostgreSQL 16; stop
+      using a bind parameter in SET LOCAL and exercise transactionWithTenant in pgTAP
+      tests"
+    owner: "Developer / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-9-replace-six-placeholder-auth-integration"
+    epic: 1
+    action: "Replace six placeholder auth integration tests with real SQL assertions
+      using runtime DATABASE_URL"
+    owner: "Test Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-10-repair-ci-gates-correct-lint-paths-remov"
+    epic: 1
+    action: "Repair CI gates: correct lint paths, remove || true, run test/integration/,
+      add a negative gate test"
+    owner: "DevOps"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-11-wire-platformadminguard-into-the-server"
+    epic: 1
+    action: "Wire PlatformAdminGuard into the server request path and add an end-to-end
+      403/RLS test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-12-reconcile-stale-spec-wording-and-paths-f"
+    epic: 1
+    action: "Reconcile stale spec wording and paths for Stories 1.1, 1.5 and 1.6"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-13-consolidate-the-two-rbac-representations"
+    epic: 1
+    action: "Consolidate the two RBAC representations into one catalog and one audit-write
+      path"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-14-add-epic-close-layering-and-file-size-gr"
+    epic: 1
+    action: "Add epic-close layering and file-size growth checks for app_database.dart
+      and auth_service.dart"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-15-harden-low-severity-edge-cases-staff-ass"
+    epic: 1
+    action: "Harden low-severity edge cases: staff assignment doc, TRUNCATE immutability,
+      migration continuity, Argon2 parameter bounds, schema-version doc"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-1-retro-item-16-ban-placeholder-assertions-in-boundary-a"
+    epic: 1
+    action: "Ban placeholder assertions in boundary and integration suites; require
+      negative coverage for every security gate"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-1-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-17-implement-story-2-6-server-side-masking"
+    epic: 2
+    action: "Implement Story 2.6 server-side masking/photo-response path or obtain
+      accepted change proposal descoping it to client-only"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-18-remove-owner-exemption-from-all-customer"
+    epic: 2
+    action: "Remove owner exemption from all customer cross-tenant guards (masking
+      service, profile screen, audit trail) and add other-shop-owner negative tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-19-add-currentuser-shopid-shopid-guard-to-c"
+    epic: 2
+    action: "Add currentUser.shopId == shopId guard to CustomerProfileScreen; derive
+      canViewSensitive from actor only, remove caller override"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-20-make-authorizephotoaccess-verify-actor-p"
+    epic: 2
+    action: "Make authorizePhotoAccess verify actor permission and tenant and validate
+      returned path; render profile photo through authorized path"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-21-cap-signed-url-expiry-at-15-minutes-use"
+    epic: 2
+    action: "Cap signed URL expiry at <=15 minutes, use constant-time HMAC comparison,
+      add tampered-signature and wrong-actor tests"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-22-restore-mandatory-photo-capture-ui-and-o"
+    epic: 2
+    action: "Restore mandatory photo capture UI and owner-approval exception request/UI
+      route or obtain accepted change proposal"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-23-add-explicit-target-credit-selection-bef"
+    epic: 2
+    action: "Add explicit target-credit selection before payment/detail/collateral
+      actions or record accepted decision superseding AC 2.5"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-24-emit-category-1-customer_created-audit-e"
+    epic: 2
+    action: "Emit Category 1 customer_created audit event on the ordinary creation
+      path"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-25-enforce-registercustomers-permission-on"
+    epic: 2
+    action: "Enforce registerCustomers permission on registration path; remove empty
+      shopId and staff-counter fallbacks"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-26-make-exception-approve-reject-a-conditio"
+    epic: 2
+    action: "Make exception approve/reject a conditional CAS write and add a concurrent-transition
+      test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-27-escape-_-in-customer-search-patterns-and"
+    epic: 2
+    action: "Escape %/_ in customer search patterns and map unique-constraint races
+      to the documented duplicate failure"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-28-enforce-150-300-kb-compression-target-or"
+    epic: 2
+    action: "Enforce 150-300 KB compression target or amend the declared spec"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-29-add-real-postgresql-customer-tenant-isol"
+    epic: 2
+    action: "Add real PostgreSQL customer tenant-isolation integration tests covering
+      RLS, masking 403 and audit; replace placeholder-only auth tests"
+    owner: "Test Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-30-restore-domain-to-data-boundary-and-rive"
+    epic: 2
+    action: "Restore domain-to-data boundary and Riverpod presentation pattern; consolidate
+      NIC masking and exception state transitions onto shared primitives"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-31-reduce-pii-in-exceptions-raw-errors-and"
+    epic: 2
+    action: "Reduce PII in exceptions, raw errors and masked DTOs; add missing-photo
+      fallbacks and mixed-state soft-delete tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-2-retro-item-32-ban-presence-only-widget-tests-require-n"
+    epic: 2
+    action: "Ban presence-only widget tests; require negative authorization cases
+      in every security-related suite"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-2-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-33-restore-story-3-2-per-item-photo-capture"
+    epic: 3
+    action: "Restore Story 3.2 per-item photo capture/compression/sandbox storage,
+      mandatory-photo gate and exception request path or obtain accepted correct-course
+      decision"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-34-append-real-category-3-audit-events-for"
+    epic: 3
+    action: "Append real Category 3 audit events for exception decisions and Exception/Held
+      placement, and Category 11 audit_events for physical return confirmation"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-35-enforce-active-owner-authorization-in-co"
+    epic: 3
+    action: "Enforce active/owner authorization in collateral approve/reject handlers
+      and DAO operation layer, not only on screen load"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-36-make-exception-approve-reject-and-custod"
+    epic: 3
+    action: "Make exception approve/reject and custody transitions conditional compare-and-set
+      writes"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-37-route-reportdiscrepancy-through-collater"
+    epic: 3
+    action: "Route reportDiscrepancy through CollateralItem.transitionCustody FSM
+      validation"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-38-enforce-mandatory-gold-weight-in-ui-doma"
+    epic: 3
+    action: "Enforce mandatory gold weight in UI/domain/schema and generate unique
+      item references instead of user-entered free text"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-39-make-collateral_items-id-a-generated-uui"
+    epic: 3
+    action: "Make collateral_items.id a generated UUID independent of itemReferenceId;
+      add unique shop/credit constraint for administrative closures"
+    owner: "Developer / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-40-provide-production-navigation-to-collate"
+    epic: 3
+    action: "Provide production navigation to CollateralPhotoExceptionReviewScreen
+      and CollateralCustodyReturnScreen or formally descope their workflows"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-41-record-customer-handover-confirmation-on"
+    epic: 3
+    action: "Record customer handover confirmation on physical collateral return"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-42-reconcile-derived-workflow-status-string"
+    epic: 3
+    action: "Reconcile derived workflow status strings with declared Items Pending
+      Handover and Closed/Completed statuses"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-43-add-real-postgresql-integration-tests-fo"
+    epic: 3
+    action: "Add real PostgreSQL integration tests for collateral tenant isolation,
+      custody transitions and Category 3/11 audit events"
+    owner: "Test Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-44-split-collateraldao-and-collateralcustod"
+    epic: 3
+    action: "Split CollateralDao and CollateralCustodyReturnScreen; move collateral
+      presentation to Riverpod providers"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-45-unify-customer-and-collateral-photo-exce"
+    epic: 3
+    action: "Unify customer and collateral photo-exception workflows into one service
+      that writes audit events"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-46-bound-weight-value-inputs-replace-floati"
+    epic: 3
+    action: "Bound weight/value inputs, replace floating-point weight display, guard
+      substring(0,8)"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-47-add-negative-concurrency-audit-assertion"
+    epic: 3
+    action: "Add negative/concurrency/audit assertions to collateral tests and remove
+      duplicate .testdart file"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-3-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-48-wire-creditdisbursementscreen-into-produ"
+    epic: 4
+    action: "Wire CreditDisbursementScreen into production navigation from CreditDetailsScreen
+      or obtain accepted change proposal descoping the UI"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-49-add-shop-scoping-to-both-idempotent-repl"
+    epic: 4
+    action: "Add shop scoping to both idempotent replay credit lookups and a negative
+      cross-shop replay test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-50-emit-a-document-print-export-audit-paylo"
+    epic: 4
+    action: "Emit a document print/export audit payload from the voucher generation
+      path and assert it"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-51-enforce-declared-undisbursed-credit-paym"
+    epic: 4
+    action: "Enforce declared undisbursed-credit payment block and exact message in
+      PaymentDao with a real payment-DAO test"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-52-fail-closed-for-unsupported-shop-time-zo"
+    epic: 4
+    action: "Fail closed for unsupported shop time zones in DAO and presentation resolvers
+      with a negative test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-53-bind-term-form-preset-into-the-submissio"
+    epic: 4
+    action: "Bind term form/preset into the submission fingerprint and compare all
+      fingerprint fields on replay"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-54-call-validatecustomdate-in-the-calendar"
+    epic: 4
+    action: "Call validateCustomDate in the calendar-picker route and add a widget
+      regression test"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-55-validate-actor-shop-membership-active-st"
+    epic: 4
+    action: "Validate actor shop membership active status and permission inside recordDocumentAuditEvent
+      with a spoofing negative test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-56-persist-document-snapshot-only-after-vou"
+    epic: 4
+    action: "Persist document snapshot only after voucher authorization/generation
+      succeeds or provide explicit retry path"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-57-add-real-postgresql-integration-tests-fo"
+    epic: 4
+    action: "Add real PostgreSQL integration tests for credit tenant isolation disbursement
+      cancellation and Category 2/4 audit events"
+    owner: "Test Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-58-assert-exact-pre-post-collateral-custody"
+    epic: 4
+    action: "Assert exact pre/post collateral custody on cancellation"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-59-implement-thermal-slip-renderer-or-forma"
+    epic: 4
+    action: "Implement thermal slip renderer or formally descope it with accepted
+      proposal"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-60-persist-immutable-full-document-content"
+    epic: 4
+    action: "Persist immutable full document-content snapshot rather than only an
+      ID"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-61-track-approved-ac-4-cancellation-deferra"
+    epic: 4
+    action: "Track approved AC-4 cancellation deferral as explicit future story"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-4-retro-item-62-move-credit-presentation-to-riverpod-pro"
+    epic: 4
+    action: "Move credit presentation to Riverpod providers split large screens/DAO
+      standardise error text and render real outstanding metric"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-4-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-63-enforce-correctionpending-payment-lock-i"
+    epic: 5
+    action: "Enforce correctionPending payment lock in PaymentDao recordPayment conditional
+      UPDATE and payment-screen eligibility show exact Locked for Correction Review
+      banner and replace settlement-permitted-while-pending tests with lock assertions"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-64-validate-widget-shopid-equals-currentuse"
+    epic: 5
+    action: "Validate widget.shopId equals currentUser.shopId on all five financial
+      screens and add negative cross-tenant read tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-65-emit-category-5-payment-audit-and-catego"
+    epic: 5
+    action: "Emit Category 5 payment audit and Category 13 reprint audit align payment
+      event category 8 to 5 contract authoritative audit_events append and assert
+      payload fields"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-66-fix-failing-payment_screen_test-dart-own"
+    epic: 5
+    action: "Fix failing payment_screen_test.dart owner-controls test by decoupling
+      key visibility from _receipt null check"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-67-wire-production-reprint-path-using-getre"
+    epic: 5
+    action: "Wire production reprint path using getReceiptByNumber and isReprint true
+      assert watermark reprint timestamp Category 13 audit and zero ledger mutation"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-68-add-shop-email-logo-and-header-notes-to"
+    epic: 5
+    action: "Add shop email logo and header notes to receipt snapshot model schema
+      and assert shop-edit isolation"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-69-emit-exact-declared-overpayment-message"
+    epic: 5
+    action: "Emit exact declared overpayment message and assert the string in a real
+      payment-DAO test"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-70-stop-writing-raw-nic-into-audit-customer"
+    epic: 5
+    action: "Stop writing raw NIC into audit customerId and assert masked identity
+      fields"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-71-add-isactive-checks-to-pii-rendering-and"
+    epic: 5
+    action: "Add isActive checks to PII rendering and pass actor context into ReceiptPdfService"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-72-add-real-postgresql-integration-tests-fo"
+    epic: 5
+    action: "Add real PostgreSQL integration tests for payment correction receipt
+      tenant isolation ledger arithmetic and Category 5/6/7/13 audit replace placeholder
+      assertions"
+    owner: "Test Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-73-insert-credit_ledger_entries-rows-on-pay"
+    epic: 5
+    action: "Insert credit_ledger_entries rows on payment path per double-entry formula
+      or obtain accepted proposal descoping it"
+    owner: "Developer / Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-74-assert-uuidv4-format-for-payment-idempot"
+    epic: 5
+    action: "Assert UUIDv4 format for payment idempotency keys and add injected mid-transaction
+      rollback test for recordPayment"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-75-ratify-2026-11-26-immediate-application"
+    epic: 5
+    action: "Ratify 2026-11-26 immediate-application decision with change proposal
+      amending epics.md PRD FR-22 or restore two-step owner approval for Story 5.6"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-76-add-missing-reason-field-to-direct-adjus"
+    epic: 5
+    action: "Add missing reason field to direct-adjust final audit payload"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-77-replace-double-division-in-receipt-error"
+    epic: 5
+    action: "Replace double division in receipt error formatting with integer-minor-unit
+      formatting"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-78-move-epic-5-code-into-features-payments"
+    epic: 5
+    action: "Move Epic 5 code into features/payments slice with domain data Riverpod
+      presentation boundaries"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-79-split-1794-line-correctiondao-into-per-l"
+    epic: 5
+    action: "Split 1794-line CorrectionDao into per-lifecycle DAOs and move its domain
+      models to domain"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-80-centralise-amount-validation-eligibility"
+    epic: 5
+    action: "Centralise amount validation eligibility idempotency claim/resolve and
+      audit-payload assembly into shared helpers"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-81-reconcile-append-only-architecture-text"
+    epic: 5
+    action: "Reconcile append-only architecture text with shipped in-place balance
+      mutation model"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-82-resolve-duplicate-settle-labels-and-add"
+    epic: 5
+    action: "Resolve duplicate Settle labels and add settlement-disposition artifact
+      for full forgiveness"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-5-retro-item-83-fix-double-rendered-shopfooternotes-in-r"
+    epic: 5
+    action: "Fix double-rendered shopFooterNotes in receipt PDF"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-5-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-84-implement-authoritative-local-midnight-o"
+    epic: 6
+    action: "Implement authoritative local-midnight overdue evaluation trigger at
+      00:00:00 day-after-due in shop-local time that transitions credits transactionally
+      and queues an audit event remove widget-load loop"
+    owner: "Developer / Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-85-bind-overduescreen-shopid-to-currentuser"
+    epic: 6
+    action: "Bind OverdueScreen.shopId to currentUser.shopId and add actor tenant
+      binding to all overdue DAO reads with negative cross-tenant tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-86-fail-closed-on-missing-or-unsupported-sh"
+    epic: 6
+    action: "Fail closed on missing or unsupported shop time zones in both DAO resolvers
+      and dashboard fallback with negative tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-87-reject-due-date-extensions-on-pending-di"
+    epic: 6
+    action: "Reject due-date extensions on pending-disbursement credits and stop forcing
+      workflowStatus disbursed as extension side effect"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-88-make-extension-replay-idempotent-by-chec"
+    epic: 6
+    action: "Make extension replay idempotent by checking idempotency claim result
+      before inserting history and updating credit add replay tests"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-89-accept-explicit-idempotency-key-on-follo"
+    epic: 6
+    action: "Accept explicit idempotency key on follow-up and resolution writes enforce
+      uniqueness on domain rows add retry tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-90-resolve-category-8-collision-against-prd"
+    epic: 6
+    action: "Resolve Category 8 collision against PRD FR-31 extension vs payment recording
+      and assign canonical ordinal with audit writer"
+    owner: "Architect / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-91-queue-category-8-9-10-audit-events-on-au"
+    epic: 6
+    action: "Queue Category 8/9/10 audit events on authoritative audit_events path
+      with shopId and all AC required fields including Category 10 item references
+      assert decoded payloads"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-92-verify-credit-customerid-equals-customer"
+    epic: 6
+    action: "Verify credit.customerId equals customerId in recordFollowUp and add
+      cross-tenant customer-ID test"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-93-require-creditstatus-overdue-for-recordr"
+    epic: 6
+    action: "Require CreditStatus.overdue for recordResolution prevent multiple resolutions
+      per credit and implement or descope ledger adjustment for Owner Settled Written
+      Off"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-94-gate-log-follow-up-control-on-recordcust"
+    epic: 6
+    action: "Gate Log Follow-Up control on recordCustomerNotes and provide valid entry
+      point for cashiers holding that permission"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-95-add-overdue-badge-and-days-overdue-count"
+    epic: 6
+    action: "Add Overdue badge and days-overdue counter to customer search profile
+      and credit-detail surfaces"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-96-display-all-upcoming-promised-dates-not"
+    epic: 6
+    action: "Display all upcoming promised dates not just newest follow-up and validate
+      promised dates against shop-local not before today"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-97-use-shop-local-dates-for-extension-and-p"
+    epic: 6
+    action: "Use shop-local dates for extension and promise-date pickers defaults
+      instead of device-local DateTime.now"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-98-prevent-partial-payment-on-overdue-credi"
+    epic: 6
+    action: "Prevent partial payment on overdue credit from clearing overdue status
+      while due date remains past coordinate with Epic 5 action item 1"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-99-add-unit-suite-for-overdueservice-evalua"
+    epic: 6
+    action: "Add unit suite for OverdueService.evaluateOverdueCredits and Credit.isOverdue
+      applyOverdue covering midnight boundaries settled exclusion and two-tenant timezones"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-100-add-negative-tests-for-forged-actor-shop"
+    epic: 6
+    action: "Add negative tests for forged actor shop or role deactivated actor settled
+      and pending-disbursement extension same-day shop-local date resolution on non-overdue
+      credit duplicate replay and missing item refs"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-101-assert-full-extension-history-chain-fiel"
+    epic: 6
+    action: "Assert full extension history chain fields previousDueDate newDueDate
+      createdAt ordering immutability and promised-date banner in widget tests"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-102-add-tenant-scope-and-audit-emission-asse"
+    epic: 6
+    action: "Add tenant-scope and audit-emission assertions for updateCreditStatus"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-103-add-real-postgresql-integration-tests-fo"
+    epic: 6
+    action: "Add real PostgreSQL integration tests for Epic 6 tables overdue transitions
+      and Category 8/9/10 audit replace placeholder assertions"
+    owner: "Test Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-104-move-epic-6-code-into-features-overdue-s"
+    epic: 6
+    action: "Move Epic 6 code into features/overdue slice with Riverpod providers
+      and split 885-line overdue_screen.dart"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-105-centralise-overdue-predicate-and-days-co"
+    epic: 6
+    action: "Centralise overdue predicate and days-counter in one domain helper and
+      reuse in dashboard SQL path"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-106-enforce-extension-history-immutability-a"
+    epic: 6
+    action: "Enforce extension-history immutability at schema and generated-access
+      level replace raw e.toString UI errors with typed mapping bound free-text length"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-6-retro-item-107-create-spec-6-artifacts-or-consolidated"
+    epic: 6
+    action: "Create spec-6 artifacts or consolidated decision record so Epic 6 has
+      verification matrix and supersession traceability"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-6-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-108-fix-deterministic-dashboard-widget-failu"
+    epic: 7
+    action: "Fix deterministic dashboard widget failure at dashboard_live_metrics_test.dart:134
+      so customer list renders and keep test in blocking CI glob"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-109-add-viewfinancialreports-or-owner-and-ac"
+    epic: 7
+    action: "Add viewFinancialReports or owner and active-account gating to mounted
+      dashboard bind shopId to authenticated actor and add denial and cross-tenant
+      tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-110-implement-cash-in-from-confirmed-repayme"
+    epic: 7
+    action: "Implement Cash In from confirmed repayments Cash Out from confirmed disbursements
+      Net movement and selected-date shop-local filtering strictly exclude Active
+      and Pending Disbursement from Cash Out"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-111-add-settled-credit-count-collateral-in-c"
+    epic: 7
+    action: "Add settled-credit count collateral In Custody count and pending-corrections
+      alert banner count to dashboard with tenant-scoped assertions"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-112-bind-exportservice-to-authenticated-acto"
+    epic: 7
+    action: "Bind ExportService to authenticated actor tenant viewFinancialReports
+      and server-sourced rows remove caller-controlled row maps and maskPii as security
+      boundary"
+    owner: "Developer / Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-113-implement-four-named-standardized-report"
+    epic: 7
+    action: "Implement four named standardized reports with UI entry points and report
+      queries"
+    owner: "Developer / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-114-add-pdf-branding-snapshot-generation-tim"
+    epic: 7
+    action: "Add PDF branding snapshot generation timestamp requesting staff ID date
+      filters page numbering and Unicode RTL font support"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-115-emit-csv-with-integer-minor-units-iso-86"
+    epic: 7
+    action: "Emit CSV with integer minor units ISO-8601 timestamps explicit UTF-8
+      escaped embedded quotes and formula-injection neutralization with exact format
+      tests"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-116-append-export-events-to-audit_events-wit"
+    epic: 7
+    action: "Append export events to audit_events with report type date filters format
+      and requesting user ID replace optional callback"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-117-resolve-category-8-collision-against-prd"
+    epic: 7
+    action: "Resolve Category 8 collision against PRD FR-31 align AuditService payment_dao
+      overdue_dao and viewer to canonical catalogue"
+    owner: "Architect / DBA"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-118-remove-owner-cross-tenant-bypass-in-audi"
+    epic: 7
+    action: "Remove owner cross-tenant bypass in AuditTrailService or scope to validated
+      platform-admin path with active session checks add negative tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-119-emit-category-14-security-alerts-on-deni"
+    epic: 7
+    action: "Emit Category 14 security alerts on denied dashboard export and audit-viewer
+      operations assert actor and tenant"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-120-redact-non-secret-pii-in-audit-pre-post"
+    epic: 7
+    action: "Redact non-secret PII in audit pre/post snapshots server-side not only
+      secret-like keys in viewer"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-121-update-audit_immutability-tap-to-exact-0"
+    epic: 7
+    action: "Update audit_immutability.tap to exact 002 trigger message cover TRUNCATE
+      and run pgTAP as blocking CI gate"
+    owner: "DBA / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-122-replace-placeholder-rbac_boundary_test-a"
+    epic: 7
+    action: "Replace placeholder rbac_boundary_test and integration_test boundary_test
+      with real 12-enforcing-toggle Category-14-alert matrix and cross-tenant URL
+      JWT direct-DB attacks asserting 403 or 404 zero leaks"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-123-make-ci-merge-blocking-remove-true-inclu"
+    epic: 7
+    action: "Make CI merge-blocking remove || true include root boundary tests add
+      integration_test dependency pass DATABASE_URL via --dart-define run pgTAP and
+      enforce branch protection"
+    owner: "DevOps / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-124-correct-custom-lint-grep-paths-from-none"
+    epic: 7
+    action: "Correct custom-lint grep paths from nonexistent lib/domain and lib/data
+      to real feature-layer paths"
+    owner: "DevOps"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-125-implement-or-evidence-wal-pitr-14-30-day"
+    epic: 7
+    action: "Implement or evidence WAL PITR 14-30 day retention and second-level restore
+      correct dr_drill.sh table names and assert ledger equality relational integrity
+      audit zero-gaps measured RPO and RTO with stored drill output"
+    owner: "DBA / DevOps"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-126-enforce-s3-object-versioning-sse-and-ten"
+    epic: 7
+    action: "Enforce S3 object versioning SSE and tenants tenant_id entity_type id
+      webp paths with delete-marker test"
+    owner: "DevOps"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-127-add-three-state-offline-sync-indicator-s"
+    epic: 7
+    action: "Add three-state offline sync indicator Synced Pending Server Confirmation
+      N items Offline and document counter-device fault boundaries in docs/dr-runbook.md"
+    owner: "Developer / Technical Writer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-128-harden-offlinebackupservice-with-checkpo"
+    epic: 7
+    action: "Harden OfflineBackupService with checkpoint consistency check before
+      copy encryption retention expiry atomic restore and SQLite-backed tests"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-129-bound-audit-category-actor-and-timestamp"
+    epic: 7
+    action: "Bound audit category actor and timestamp filters add LIMIT OFFSET and
+      secondary event-ID ordering for deterministic paging"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-130-add-exact-tests-for-all-14-categories-an"
+    epic: 7
+    action: "Add exact tests for all 14 categories and three Category 2 action types
+      enforce canonical action_type values in write paths"
+    owner: "Test Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-131-reconcile-story-artifacts-complete-or-co"
+    epic: 7
+    action: "Reconcile story artifacts complete or correct 7-1 7-2 7-4 7-5 statuses
+      and tasks and create missing 7-3 artifact"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-132-move-dashboard-and-export-work-into-feat"
+    epic: 7
+    action: "Move dashboard and export work into features/reports slice with Riverpod
+      providers and remove alternate dashboard path"
+    owner: "Architect / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-133-establish-one-authoritative-audit-writer"
+    epic: 7
+    action: "Establish one authoritative audit writer one category catalog and one
+      PDF renderer centralise overdue predicate"
+    owner: "Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-134-split-420-line-audit_trail_viewer_screen"
+    epic: 7
+    action: "Split 420-line audit_trail_viewer_screen.dart add report error and empty-state
+      documentation and define metric glossary"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-7-retro-item-135-back-annotate-2026-11-16-pending-disburs"
+    epic: 7
+    action: "Back-annotate 2026-11-16 pending-disbursement dashboard supersession
+      into epics.md and story artifacts"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-7-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-136-resolve-mandatory-photo-rule-gap-restore"
+    epic: 8
+    action: "Resolve mandatory-photo-rule gap restore or change-control per-item gate
+      with exact message Every item receipt must have at least one photograph and
+      owner-approved exception handling add missing-photo exception-present and item-bearing
+      success tests"
+    owner: "Product Owner / Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-137-strengthen-zero-item-tests-to-assert-act"
+    epic: 8
+    action: "Strengthen zero-item tests to assert Active Pending Disbursement exactly
+      one Category 2 origination sync row and absence of custody collateral audit
+      events for both UI and DAO paths"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-138-add-negative-terminology-assertions-isno"
+    epic: 8
+    action: "Add negative terminology assertions isNot contains Pledged Collateral
+      across origination disbursement and generated draft voucher content clean stale
+      Credit Type Pledged Item test fixture"
+    owner: "Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-139-add-zero-item-draft-pdf-test-and-byte-le"
+    epic: 8
+    action: "Add zero-item draft PDF test and byte-level assertions of Item Receipt
+      Summary Item Receipt Details and No item receipts recorded in both draft and
+      voucher PDFs"
+    owner: "Developer / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-140-test-_loadfailed-submission-guard-and-ei"
+    epic: 8
+    action: "Test _loadFailed submission guard and either add reload affordance or
+      correct the error copy that tells user to reload"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-141-escape-or-length-prefix-fingerprint-fiel"
+    epic: 8
+    action: "Escape or length-prefix fingerprint fields notably item IDs and add collision
+      tests for a,b vs a b empty-string vs empty-list and empty-list vs non-empty-list
+      distinctness"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-142-add-explicit-widget-shopid-equals-curren"
+    epic: 8
+    action: "Add explicit widget.shopId equals currentUser.shopId guard and regression
+      test as defense in depth note DAO already prevents demonstrated cross-tenant
+      write"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-143-reorder-or-document-administrative-closu"
+    epic: 8
+    action: "Reorder or document administrative-closure check before empty-items branch
+      in deriveOverallWorkflowStatus add settled-zero-item-with-closure test if state
+      reachable"
+    owner: "Developer"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-144-capture-current-28-full-suite-failures-w"
+    epic: 8
+    action: "Capture current 28 full-suite failures with exact names and owners in
+      deferred-work.md and make flutter test test/unit test/widget merge-blocking
+      CI gate"
+    owner: "DevOps / Test Architect"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-145-reconcile-spec-bh-5-and-bh-8-scope-limit"
+    epic: 8
+    action: "Reconcile spec BH-5 and BH-8 scope limits with declared epics.md acceptance
+      criteria and testing guidance or ratify as change proposals before declaring
+      story done"
+    owner: "Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"
+  - id: "epic-8-retro-item-146-reconcile-category-3-wording-at-epics-md"
+    epic: 8
+    action: "Reconcile Category 3 wording at epics.md:825 with Category 2 origination
+      event retained by 2026-11-09 change proposal"
+    owner: "Architect / Product Owner"
+    status: open
+    ref: "C:\\projects\\credit_system\\_bmad-output\\implementation-artifacts\\epic-8-retro-2026-11-26.md"

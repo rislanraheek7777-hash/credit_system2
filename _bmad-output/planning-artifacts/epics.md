@@ -926,6 +926,43 @@ So that credits with lost, stolen, or legally seized collateral can be closed ad
 * **Dependencies:** Story 3.4 (Custody state machine), Story 1.7 (Shop Owner role)
 * **Testing Guidance:** Integration test asserting counter staff cannot execute administrative closures or set items to Exception/Held; test verifying credit transitions to `Closed (Collateral Exception)` while preserving `exceptionHeld` item states; audit verification.
 
+### Story 3.6: Restore Mandatory Per-Item Photographs & Owner Exception Workflow
+
+As Counter Staff and a Shop Owner,  
+I want every attached item receipt to have at least one photograph, with a documented owner-approved exception when capture is impossible,  
+So that custody handovers and dispute resolution have objective intake evidence without blocking zero-item credits.
+
+**Acceptance Criteria:**
+
+**Given** a credit origination request with one or more attached item receipts  
+**When** any attached item receipt has no photograph and no approved exception  
+**Then** submission is blocked with exactly `"Every item receipt must have at least one photograph."`  
+**And** zero-item credit origination and zero-item settlement status remain unaffected (`epics.md:1595-1603`, `epics.md:1616-1618`).
+
+**Given** an item receipt that cannot be photographed due to equipment failure or physical constraint  
+**When** Counter Staff submits a missing-photo exception with a mandatory, non-empty business reason  
+**Then** the item and parent credit submission are held in `Pending Owner Approval`  
+**And** finalization remains blocked until a Shop Owner approves or rejects the exception.
+
+**Given** a pending collateral photo exception  
+**When** a user without the Shop Owner role attempts to approve, reject, or self-approve it  
+**Then** the action is denied.
+
+**Given** a Shop Owner approves or rejects a collateral photo exception  
+**When** the decision is persisted  
+**Then** approval unblocks the item-submission gate once and rejection keeps submission blocked  
+**And** an immutable Category 3 audit event records requester, reviewer, item, reason, decision, tenant, and timestamps.
+
+**Given** a captured, attached collateral photograph  
+**When** it is stored  
+**Then** only metadata (path, SHA-256 hash, size, MIME type, captured-by, captured-at, upload status) is persisted in relational tables  
+**And** raw image bytes are never stored in SQLite or PostgreSQL  
+**And** viewing requires an authenticated, tenant-bound request returning a signed URL valid for ≤15 minutes.
+
+* **Traceability:** FR-14, FR-15, FR-31 (Category 3), AD-3, AD-5, AD-6; revalidates Epic 8 Story 8.1 AC at `epics.md:1612-1614`.
+* **Dependencies:** Story 3.1, Story 3.2, Story 3.3, Story 4.1, Story 1.7. Stories 3.2/3.3 remain `done` historically; this story restores their missing behaviour.
+* **Testing Guidance:** Widget test for exact missing-photo message and preview/retake; exception-request, owner-guard, and rejection tests; DAO tests for single-use exception consumption and Category 3 audit payload; zero-item regression; tenant-bound signed-URL and metadata-only storage tests.
+
 ---
 
 ## Epic 4: Zero-Interest Credit Origination & Cash Disbursement

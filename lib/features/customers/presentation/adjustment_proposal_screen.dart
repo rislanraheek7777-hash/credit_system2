@@ -9,31 +9,28 @@ import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:credit_system/features/customers/domain/models/credit.dart';
 import 'package:uuid/uuid.dart';
 
-/// Story 5.6: staff-proposed, owner-approved balance adjustment.
+/// Immediate balance adjustment from the counter.
 ///
-/// Accessible from the customer profile credit cards, the payment screen and
-/// the settle summary screen (the settle flow) so a customer who cannot pay
-/// in full can have part of the outstanding balance proposed for forgiveness
-/// before settlement. The proposal is recorded as `pending_approval` and the
-/// credit is locked pending Shop Owner review — nothing posts to the ledger
-/// until the Shop Owner approves. A Shop Owner may alternatively execute a
-/// direct adjustment via the owner-only `adjust_balance` path (PRD FR-22
-/// AC-5, unchanged by this screen).
+/// Accessible from the customer profile credit cards and the payment screen so
+/// a customer who cannot pay in full can have part of the outstanding balance
+/// forgiven before settlement. Submitting records an approved correction, an
+/// immutable ledger entry and the new credit balance in one atomic transaction
+/// (2026-11-26 decision) — no Shop Owner approval step is required for this
+/// screen. The owner-only `adjust_balance` path (PRD FR-22 AC-5) is unchanged.
 ///
 /// Two input modes are offered (FR-22, as amended 2026-11-19):
 /// - `amount + direction`: the staff member enters the amount and whether the
 ///   balance increases (`debit`) or decreases (`credit`, partial forgiveness).
 /// - `new effective balance`: the staff member enters the balance the credit
-///   should carry after approval; the system derives
-///   `delta = current balance − desired balance` and posts the proposal with
-///   the derived amount and direction (`credit` when the desired balance is
-///   lower, `debit` when higher). The same validations apply — an implied
+///   should carry immediately; the system derives
+///   `delta = current balance − desired balance` and applies the adjustment
+///   with the derived amount and direction (`credit` when the desired balance
+///   is lower, `debit` when higher). The same validations apply — an implied
 ///   over-balance or below-zero result is rejected with the same errors as
 ///   manual mode.
 ///
-/// Forgiveness is never recorded without owner authorization: a staff actor
-/// cannot approve their own proposal, and rejection leaves the balance
-/// untouched.
+/// Every active account may apply an adjustment here. A mandatory business
+/// explanation is still required and the change is fully audited.
 class AdjustmentProposalScreen extends StatefulWidget {
   const AdjustmentProposalScreen({
     super.key,
@@ -90,15 +87,14 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
   final TextEditingController _newBalanceController = TextEditingController();
   final TextEditingController _reasonController = TextEditingController();
 
-  /// Whether the credit is eligible for a new proposal (disbursed, active or
-  /// overdue, positive balance, no pending correction). Settlement/payment
-  /// recording remain eligible while a proposal is pending; only new proposals
-  /// are blocked while the correction lock is held.
+  /// Whether the credit is eligible for a new adjustment (active or overdue,
+  /// positive balance, no pending correction). Cash disbursement is not
+  /// required (2026-11-26 decision). A pending correction lock blocks a new
+  /// adjustment until it is decided.
   bool get _creditEligibleForAdjustment {
     final credit = _credit;
     if (credit == null) return false;
     return !credit.correctionPending &&
-        credit.isDisbursed &&
         (credit.status == CreditStatus.active ||
             credit.status == CreditStatus.overdue) &&
         credit.balanceCents > 0;
@@ -170,14 +166,27 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     }
   }
 
+  /// Explains which eligibility condition fails, using the persisted state so
+  /// staff can see what must change (e.g. confirm cash disbursement first).
+  String _ineligibilityReason(Credit credit) {
+    if (credit.correctionPending) {
+      return 'An adjustment or correction is already pending on this credit.';
+    }
+    if (credit.status != CreditStatus.active &&
+        credit.status != CreditStatus.overdue) {
+      return 'This credit is not eligible for a balance adjustment: status is '
+          '${credit.status.value} (workflow: ${credit.workflowStatus.value}). '
+          'Only active or overdue credits can be adjusted.';
+    }
+    return 'This credit is not eligible for a balance adjustment: the '
+        'outstanding balance is '
+        '${Money.fromCents(credit.balanceCents).format()}.';
+  }
+
   /// A short human explanation for why submit is disabled, or null when the
   /// form is submittable.
   String? _blockedReason(Credit credit) {
-    if (!_creditEligibleForAdjustment) {
-      return credit.correctionPending
-          ? 'An adjustment or correction is already pending on this credit.'
-          : 'This credit is not eligible for a balance adjustment.';
-    }
+    if (!_creditEligibleForAdjustment) return _ineligibilityReason(credit);
     if (_mode == AdjustmentInputMode.amountAndDirection) {
       final amount = _parseAmount(_amountController.text);
       if (amount == null) return 'Enter a valid positive adjustment amount.';
@@ -194,11 +203,6 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       if (credit.balanceCents - desired.minorUnits == 0) {
         return 'The desired balance equals the current outstanding balance.';
       }
-    }
-    // The explanation is mandatory: mirror it inline so the button stays
-    // disabled (and explains why) until the staff member supplies one.
-    if (_reasonController.text.trim().isEmpty) {
-      return 'A mandatory business explanation is required.';
     }
     return null;
   }
@@ -265,10 +269,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
 
     if (!_creditEligibleForAdjustment) {
       setState(() {
-        _error = credit.correctionPending
-            ? 'A correction is already pending on this credit. Adjustment '
-                  'requests are blocked until the Shop Owner decides it.'
-            : 'This credit is not eligible for a balance adjustment.';
+        _error = _ineligibilityReason(credit);
       });
       return;
     }
@@ -297,6 +298,9 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
         reason: reason,
         requestedAt: DateTime.now().toUtc(),
         direction: direction,
+        // 2026-11-26 decision: the balance changes on submit, not after a
+        // separate Shop Owner approval step.
+        applyImmediately: true,
       );
 
       if (!mounted) return;
@@ -350,8 +354,8 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
         ? null
         : credit.balanceCents - desired.minorUnits;
 
-    // Balance preview after the proposal would be approved, shown for both
-    // directions in manual mode and always in derive mode.
+    // Balance preview after submission, shown for both directions in manual
+    // mode and always in derive mode.
     int? afterCents;
     if (isAmountMode && amount != null) {
       afterCents = _direction == CorrectionDao.directionCredit
@@ -446,10 +450,10 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                   children: [
                     RadioListTile<String>(
                       key: const Key('adjustment_direction_credit'),
-                      title: const Text('Forgive part of the balance'),
+                      title: const Text('Settle the balance'),
                       subtitle: const Text(
-                        'The credit balance decreases by the amount (partial '
-                        'forgiveness). Nothing posts until an approver approves.',
+                        'The credit balance decreases immediately by the '
+                        'amount (partial forgiveness).',
                       ),
                       value: CorrectionDao.directionCredit,
                     ),
@@ -457,8 +461,8 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                       key: const Key('adjustment_direction_debit'),
                       title: const Text('Increase the balance'),
                       subtitle: const Text(
-                        'The credit balance increases by the amount (for example, '
-                        'an undercharge). Nothing posts until an approver approves.',
+                        'The credit balance increases immediately by the amount '
+                        '(for example, an undercharge).',
                       ),
                       value: CorrectionDao.directionDebit,
                     ),
@@ -499,7 +503,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                 controller: _newBalanceController,
                 decoration: InputDecoration(
                   labelText:
-                      'Balance the credit should carry after approval (LKR)',
+                      'Balance the credit should carry after submit (LKR)',
                   hintText: 'e.g. 1,500.00 (0.00 forgives the whole balance)',
                   border: const OutlineInputBorder(),
                 ),
@@ -536,7 +540,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
               const SizedBox(height: 8),
               Text(
                 key: const Key('adjustment_balance_preview'),
-                'Balance after approval: '
+                'Balance after submit: '
                 '${Money.fromCents(afterCents).format()}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
@@ -556,7 +560,6 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                 labelText: 'Why is this adjustment proposed?',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 20),
 
@@ -584,13 +587,6 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
                       )
                     : const Text('Submit adjustment'),
               ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'The proposal stays pending until an approver approves or '
-              'rejects it. No adjustment posts to the ledger meanwhile, and '
-              'payments on this credit are blocked until the decision.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
         ),

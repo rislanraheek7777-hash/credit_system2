@@ -1119,7 +1119,7 @@ void main() {
         find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
       );
       expect(button.onPressed, isNotNull);
-      expect(find.text('Propose adjustment'), findsWidgets);
+      expect(find.text('Settle'), findsWidgets);
 
       await db.close();
     });
@@ -1178,8 +1178,8 @@ void main() {
       await db.close();
     });
 
-    testWidgets('tapping the action opens the adjustment proposal screen and '
-        'a submitted proposal locks the card on return', (
+    testWidgets('tapping the action applies the adjustment and shows the new '
+        'balance on return', (
       WidgetTester tester,
     ) async {
       final db = await seedAdjustableCredit(tester);
@@ -1220,24 +1220,25 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await pumpUntil(
         tester,
-        () => find.textContaining('Adjustment proposed').evaluate().isNotEmpty,
+        () => find.textContaining('Adjustment applied').evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
 
-      // The proposal is pending and the card now renders the locked state.
+      // The balance changed immediately and the card is not locked.
       final button = tester.widget<OutlinedButton>(
         find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
       );
-      expect(button.onPressed, isNull);
+      expect(button.onPressed, isNotNull);
       expect(
         find.byKey(CreditAdjustmentAction.lockNoticeKey(adjustCreditId)),
-        findsOneWidget,
+        findsNothing,
       );
 
       final credit = await (db.select(
         db.credits,
       )..where((c) => c.id.equals(adjustCreditId))).getSingle();
-      expect(credit.correctionPending, isTrue);
+      expect(credit.correctionPending, isFalse);
+      expect(credit.balanceCents, 200000);
 
       await db.close();
     });

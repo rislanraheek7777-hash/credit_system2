@@ -7,8 +7,8 @@ import 'package:credit_system/core/permissions/app_permission.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
 import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
+import 'package:credit_system/features/customers/domain/models/credit.dart';
 import 'package:credit_system/features/customers/presentation/adjustment_proposal_screen.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../support/customers_test_support.dart';
 
@@ -189,15 +189,19 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await tester.pumpAndSettle();
 
-      final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
-      expect(proposals, hasLength(1));
-      expect(proposals.single.correctionAmountCents, 200000);
-      expect(proposals.single.direction, CorrectionDao.directionCredit);
-      expect(proposals.single.originalPaymentId, isNull);
+      final corrections = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(corrections, hasLength(1));
+      expect(corrections.single.correctionAmountCents, 200000);
+      expect(corrections.single.direction, CorrectionDao.directionCredit);
+      expect(corrections.single.originalPaymentId, isNull);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 100000);
+      expect(credit.correctionPending, isFalse);
     });
 
-    testWidgets('a cashier without requestCorrections can submit a proposal',
+    testWidgets('a cashier can apply an adjustment immediately',
         (WidgetTester tester) async {
       // Seed the actor so the correction's requested_by FK resolves.
       await db.into(db.appUsers).insert(
@@ -230,13 +234,17 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await tester.pumpAndSettle();
 
-      final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
-      expect(proposals, hasLength(1));
-      expect(proposals.single.correctionAmountCents, 200000);
+      final corrections = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(corrections, hasLength(1));
+      expect(corrections.single.correctionAmountCents, 200000);
+      expect(corrections.single.requestedByUserId, cashier().id);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 100000);
     });
 
-    testWidgets('derives an increase proposal from a higher desired balance',
+    testWidgets('derives an adjustment that increases the balance immediately',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -256,11 +264,17 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await tester.pumpAndSettle();
 
-      final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
-      expect(proposals, hasLength(1));
-      expect(proposals.single.correctionAmountCents, 100000);
-      expect(proposals.single.direction, CorrectionDao.directionDebit);
+      final corrections = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(corrections, hasLength(1));
+      expect(corrections.single.correctionAmountCents, 100000);
+      expect(corrections.single.direction, CorrectionDao.directionDebit);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 400000);
+      final ledger =
+          await CorrectionDao(db).getLedgerEntriesByCredit(shopId, creditId);
+      expect(ledger.single.entryType, CreditLedgerEntryType.adjustmentDebit);
     });
 
     testWidgets('a below-zero desired balance is rejected with the over-balance error',
@@ -286,7 +300,7 @@ void main() {
       expect(submit.onPressed, isNull);
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
+          .getCorrectionsByStatus(shopId, 'approved');
       expect(proposals, isEmpty);
     });
 
@@ -313,7 +327,7 @@ void main() {
       expect(submit.onPressed, isNull);
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
+          .getCorrectionsByStatus(shopId, 'approved');
       expect(proposals, isEmpty);
     });
 
@@ -338,15 +352,20 @@ void main() {
       await tester.pumpAndSettle();
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
+          .getCorrectionsByStatus(shopId, 'approved');
       expect(proposals, hasLength(1));
       expect(proposals.single.correctionAmountCents, 300000);
       expect(proposals.single.direction, CorrectionDao.directionCredit);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 0);
+      expect(credit.status, CreditStatus.settled);
+      expect(credit.correctionPending, isFalse);
     });
   });
 
   group('AdjustmentProposalScreen amount + direction mode', () {
-    testWidgets('submit stays disabled until both amount and reason are entered',
+    testWidgets('a valid amount makes submit eligible before the reason is entered',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -362,27 +381,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // A valid amount alone is not enough: the explanation is mandatory.
-      expect(submit().onPressed, isNull);
-      expect(
-        find.byKey(const Key('adjustment_blocked_reason')),
-        findsOneWidget,
-      );
-
-      await tester.enterText(
-        find.byKey(const Key('adjustment_reason_input')),
-        'Undercharge discovered at checkout.',
-      );
-      await tester.pumpAndSettle();
-
       expect(submit().onPressed, isNotNull);
       expect(
         find.byKey(const Key('adjustment_blocked_reason')),
         findsNothing,
       );
+
+      // The explanation is still mandatory at submission time.
+      await tester.tap(find.byKey(const Key('submit_adjustment_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('A mandatory business explanation is required.'),
+        findsOneWidget,
+      );
+      final proposals = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(proposals, isEmpty);
     });
 
-    testWidgets('a debit-direction proposal submits and posts through as adjustment_debit on approval',
+    testWidgets('a debit-direction adjustment posts adjustment_debit immediately',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -403,32 +421,23 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await tester.pumpAndSettle();
 
-      final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
-      expect(proposals, hasLength(1));
-      expect(proposals.single.direction, CorrectionDao.directionDebit);
-      expect(proposals.single.correctionAmountCents, 25000);
+      final corrections = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(corrections, hasLength(1));
+      expect(corrections.single.direction, CorrectionDao.directionDebit);
+      expect(corrections.single.correctionAmountCents, 25000);
 
-      final approved = await CorrectionDao(db).approveCorrection(
-        actor: AppUser(
-          id: ownerId,
-          shopId: shopId,
-          username: 'prop-owner',
-          fullName: 'Proposal Owner',
-          role: AppRole.shopOwner,
-          isActive: true,
-        ),
-        idempotencyKey: const Uuid().v4(),
-        correctionId: proposals.single.id,
-        reviewedAt: DateTime.now().toUtc(),
-      );
-      expect(approved.isApproved, isTrue);
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 325000);
+      expect(credit.correctionPending, isFalse);
 
       final ledger = await CorrectionDao(db)
           .getLedgerEntriesByCredit(shopId, creditId);
       expect(ledger, hasLength(1));
       expect(ledger.single.entryType, CreditLedgerEntryType.adjustmentDebit);
       expect(ledger.single.amountCents, 25000);
+      expect(ledger.single.preBalanceCents, 300000);
+      expect(ledger.single.postBalanceCents, 325000);
     });
   });
 
@@ -461,11 +470,51 @@ void main() {
       );
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'pending_approval');
+          .getCorrectionsByStatus(shopId, 'approved');
       expect(proposals, isEmpty);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
       expect(credit!.correctionPending, isFalse);
+    });
+
+    testWidgets('a pending-disbursement credit accepts a proposal',
+        (WidgetTester tester) async {
+      await db.close();
+      final inMemoryExecutor = AppDatabaseConnection.openInMemoryConnection();
+      db = AppDatabase.forTesting(inMemoryExecutor);
+      await seedProposalData(
+        db,
+        status: 'active',
+        workflowStatus: 'pending_disbursement',
+      );
+
+      await openScreen(tester, db);
+      await tester.enterText(
+        find.byKey(const Key('adjustment_amount_input')),
+        '100.00',
+      );
+      await tester.enterText(
+        find.byKey(const Key('adjustment_reason_input')),
+        'Forgiveness before cash handover.',
+      );
+      await tester.pumpAndSettle();
+
+      final submit = tester.widget<ElevatedButton>(
+        find.byKey(const Key('submit_adjustment_button')),
+      );
+      expect(submit.onPressed, isNotNull);
+
+      await tester.tap(find.byKey(const Key('submit_adjustment_button')));
+      await tester.pumpAndSettle();
+
+      final corrections = await CorrectionDao(db)
+          .getCorrectionsByStatus(shopId, 'approved');
+      expect(corrections, hasLength(1));
+      expect(corrections.single.correctionAmountCents, 10000);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 290000);
+      expect(credit.workflowStatus, CreditWorkflowStatus.pendingDisbursement);
     });
   });
 }

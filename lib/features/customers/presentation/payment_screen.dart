@@ -219,11 +219,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  /// Story 5.6: opens the balance-adjustment proposal flow for the current
-  /// credit (partial forgiveness requested because the customer cannot pay in
-  /// full). The proposal is staff-initiated and Shop-Owner-approved; on
-  /// submission the payment screen reloads so the correction lock shows and
-  /// the option is withdrawn until the owner decides.
+  /// Opens the immediate balance-adjustment flow for the current credit
+  /// (partial forgiveness requested because the customer cannot pay in full).
+  /// On submission the ledger entry and new balance are committed together;
+  /// the payment screen reloads so the updated balance is shown.
   Future<void> _openAdjustmentProposal() async {
     final proposed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -241,10 +240,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     if (proposed == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Adjustment proposed. Awaiting Shop Owner approval. '
-            'Payments are locked on this credit meanwhile.',
-          ),
+          content: Text('Adjustment applied. The credit balance was updated.'),
           duration: Duration(seconds: 4),
         ),
       );
@@ -448,9 +444,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Customer cannot pay the full balance? Propose to forgive '
-                  'part of it. Nothing posts until the Shop Owner approves; '
-                  'payments are locked meanwhile.',
+                  'Customer cannot pay the full balance? Forgive part of it '
+                  'now; the ledger entry and new balance are saved together.',
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 8),
@@ -459,7 +454,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   child: OutlinedButton.icon(
                     key: const Key('request_adjustment_button'),
                     onPressed: _openAdjustmentProposal,
-                    icon: const Icon(Icons.volunteer_activism_outlined),
+                    icon: const Icon(Icons.payments_outlined),
                     label: const Text('Settle'),
                   ),
                 ),

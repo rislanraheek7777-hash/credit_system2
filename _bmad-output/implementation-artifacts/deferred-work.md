@@ -103,8 +103,8 @@
   evidence: Blind-hunter and edge-case-hunter review of the collateral-origination diff; the portfolio dashboard still shows the "Active Credits" metric, so the home screen is inconsistent with its own metric. Pre-existing in-flight deletion.
 
 - source_spec: `spec-collateral-registration-returns-to-credit-origination.md`
-  summary: The mandatory Story 3.2 per-item photograph workflow (compression, storage, SHA-256 verification, mandatory photo gate) and photo-exception workflow are removed from collateral registration.
-  evidence: The baseline's `collateral_registration_screen.dart` carried the photo UI; the current tree — pre-existing in-flight rework predating this story — registers with no photo and no owner-approved exception, while `epics.md` FR-15 and frozen Stories 3.2/3.3 specs still mandate them, and `spec-8-1` says "Preserve per-item photo behavior". Needs a correct-course decision on whether the photo workflow is retired and the planning artifacts amended. Surfaced during settlement of spec-collateral-registration-returns-to-credit-origination.md review.
+  summary: RESOLVED 2026-11-26 — the mandatory Story 3.2 per-item photograph workflow (capture, compression, storage, SHA-256 verification, exact-gate message) and owner exception workflow are restored, not retired; implementation is tracked as Story 3.6 in reopened Epic 3.
+  evidence: Correct Course decision recorded in `sprint-change-proposal-2026-11-26-photo-rule.md`. Planning artifacts remain in force (`prd.md:348-359`, `epics.md:803-866,1612-1622`, `epic-8-context.md:18,30,43`); the 2026-11-09 proposal makes item receipts optional but explicitly retains the per-item photo rule (`sprint-change-proposal-2026-11-09.md:56,66,67,159,184,203,214-220,236,280`). No code fix was applied by this change proposal.
 
 - source_spec: `spec-collateral-registration-returns-to-credit-origination.md`
   summary: Settle-mode full settlements never render the receipt PDF: `payment_screen.dart` pops with the receipt before `_generateReceiptPdf(receipt)` runs.

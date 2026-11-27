@@ -34,7 +34,7 @@ class CreditAdjustmentAction extends StatelessWidget {
   /// The authenticated actor.
   final AppUser currentUser;
 
-  /// Invoked when the staff member taps Propose adjustment.
+  /// Invoked when the staff member taps Settle.
   final VoidCallback onRequestAdjustment;
 
   /// The key of the request-adjustment action offered for [creditId].
@@ -75,8 +75,8 @@ class CreditAdjustmentAction extends StatelessWidget {
           OutlinedButton.icon(
             key: CreditAdjustmentAction.buttonKey(credit.id),
             onPressed: locked ? null : onRequestAdjustment,
-            icon: Icon(locked ? Icons.lock_outline : Icons.volunteer_activism_outlined),
-            label: const Text('Propose adjustment'),
+            icon: Icon(locked ? Icons.lock_outline : Icons.payments_outlined),
+            label: const Text('Settle'),
           ),
           if (locked)
             Padding(

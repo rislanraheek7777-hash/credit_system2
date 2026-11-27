@@ -179,7 +179,7 @@ class _CreditStatusSection extends StatelessWidget {
 /// Settled).
 ///
 /// Tapping a credit's tile opens its payment screen directly. Each card also
-/// offers a "Propose adjustment" action (Story 5.6) to every active actor; it is
+/// offers a "Settle" action (Story 5.6) to every active actor; it is
 /// disabled with a lock subtitle while a proposal is pending on the credit.
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({
@@ -332,12 +332,12 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     }
   }
 
-  /// Opens the adjustment proposal screen for [credit] and, when the staff
-  /// member submitted a proposal, reloads the credit list (so the lock shows)
-  /// and confirms with a SnackBar.
+  /// Opens the immediate-adjustment screen for [credit] and, when the staff
+  /// member submitted an adjustment, reloads the credit list (so the new
+  /// balance shows) and confirms with a SnackBar.
   ///
-  /// The proposal screen pops with `true` only when a proposal was recorded;
-  /// backing out returns nothing, so no confirmation is shown.
+  /// The adjustment screen pops with `true` only when an adjustment was
+  /// applied; backing out returns nothing, so no confirmation is shown.
   Future<void> _requestAdjustment(Credit credit) async {
     final proposed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -352,21 +352,19 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
     if (!mounted) return;
 
-    // No result means the user backed out without proposing anything;
-    // only a record reload (so the lock shows) runs after a real proposal.
+    // No result means the user backed out without applying anything;
+    // only a record reload (so the new balance shows) runs after a real
+    // adjustment.
     if (proposed != true) return;
 
-    // Reload from the database so the credit list reflects the lock.
+    // Reload from the database so the credit list reflects the new balance.
     await _loadProfile(showLoading: false);
 
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-          'Adjustment proposed. Awaiting Shop Owner approval. '
-          'Payments are locked on this credit meanwhile.',
-        ),
+        content: Text('Adjustment applied. The credit balance was updated.'),
         duration: Duration(seconds: 4),
       ),
     );
