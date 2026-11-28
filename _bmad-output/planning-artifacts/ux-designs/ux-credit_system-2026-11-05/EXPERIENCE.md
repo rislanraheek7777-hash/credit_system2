@@ -5,7 +5,7 @@ sources:
   - {planning_artifacts}/prds/prd-credit_system-2026-10-13/prd.md
   - {planning_artifacts}/briefs/brief-credit_system-2026-10-13/brief.md
   - {planning_artifacts}/briefs/brief-credit_system-2026-10-13/addendum.md
-updated: 2026-11-17
+updated: 2026-11-27
 ---
 
 # Credit System — Experience Spine
@@ -30,7 +30,7 @@ Multi-surface: Flutter Web (counter terminal) + Flutter Mobile (camera capture, 
 | Collateral Handover | Customer profile → settled credit | Per-item verify & confirm return; partial pickup |
 | Overdue Review Queue | Dashboard (owner) | Badged list, filters, follow-up logging, extension, resolution |
 | Correction Request | Payment receipt | Submit correction with mandatory reason |
-| Balance Adjustment Proposal | Credit Details / settle flow | Any active staff account proposes debit/credit adjustment with mandatory reason; posts only on Shop Owner approval (`approveCorrections`); payments locked on that credit while pending; owner may also execute directly |
+| Propose adjustment | Credit Details / settle flow | Any active staff account proposes debit/credit adjustment with mandatory reason; posts `pending_approval`; payments locked on that credit while pending; any active user may approve/reject in v1; no balance change until approval; single-column **Propose adjustment** screen; see `mockups/propose-adjustment.html`. [NOTE FOR UX] Conflicts with current shipped immediate-apply `adjustment_proposal_screen.dart` and Story 5.6 owner-approval wording; reconcile via `bmad-correct-course` before `bmad-build`. |
 | Correction Approval Queue | Dashboard (owner) | Approve/reject with reason |
 | Shop Profile | Settings | Business identity, branding, timezone, currency format |
 | Staff Management | Settings (owner) | Accounts + 14 permission toggles |
@@ -46,9 +46,10 @@ Microcopy is concise, factual, and action-oriented. Use canonical glossary terms
 ## Component Patterns (behavioral)
 - **Search**: debounced 300ms, min 2 chars, shop-scoped; empty state with icon + text.
 - **Forms**: mandatory fields block submit; inline validation; pre-save photo preview with retake.
-- **Credit Details**: single-agreement "everything at a glance" surface. Balance hero (outstanding in mono, paid-progress bar vs principal, due-date pill with days remaining/overdue). Actions: Record Payment and Correction Request (available to every active account; Record Payment hidden/disabled when correction-pending lock active — lock banner shown instead), Confirm Disbursement (only in Pending Disbursement), Reprint Ticket, Balance Adjustment (any active staff proposes → owner approves; blocked while an adjustment proposal is pending; owner may execute directly). Collateral section lists item receipts with per-item custody badge. Payment history is reverse-chronological with receipt #, actor, running balance; reversed entries shown struck-through with link to reversal. Follow-up notes (overdue) reverse-chronological with actor/timestamp. PII masked for unauthorized staff; no cross-tenant data. Entry points: customer profile, overdue queue, credit lists.
+- **Credit Details**: single-agreement "everything at a glance" surface. Balance hero (outstanding in mono, paid-progress bar vs principal, due-date pill with days remaining/overdue). Actions: Record Payment and Correction Request (available to every active account; Record Payment hidden/disabled when correction-pending lock active — lock banner shown instead), Confirm Disbursement (only in Pending Disbursement), Reprint Ticket, **Propose adjustment** (any active staff proposes → pending approval; any active user approves/rejects in v1; blocked while an adjustment proposal is pending). Collateral section lists item receipts with per-item custody badge. Payment history is reverse-chronological with receipt #, actor, running balance; reversed entries shown struck-through with link to reversal. Follow-up notes (overdue) reverse-chronological with actor/timestamp. PII masked for unauthorized staff; no cross-tenant data. Entry points: customer profile, overdue queue, credit lists.
 - **Multi-select credit**: explicit selection dialog when >1 actionable credit; single proceeds directly.
 - **Payment**: amount parses to Money; validates 0 < amount ≤ balance; shows new balance preview; idempotent submit disables button while in flight.
+- **Propose adjustment**: single-column; concise factual microcopy; current balance + status + eligibility visible; **Amount + direction** default; optional **New effective balance**; positive amount integer minor units; reduce balance = `adjustment_credit`, increase balance = `adjustment_debit`; live preview current → adjustment → balance after approval; derived delta shown for new-effective-balance mode; mandatory non-empty reason for audit; inline validation with exact rule + current value; blocked reason explains disabled submit; submit disabled while invalid/in-flight; idempotent submit key; no optimistic balance; submit label **Submit for approval**; pending state **Pending approval**; payments locked on that credit; any active user may approve/reject in v1; no balance change until approval; immutable audit records actor, target credit, pre/post balance, reason; retain inputs on error; counter-speed copy; one-thumb sticky action on mobile. See `mockups/propose-adjustment.html`.
 - **Receipt**: generated after commit; PDF failure reported separately; reprint preserves original identity + reprint watermark.
 - **Collateral handover**: per-item checkbox/confirm; partial pickup leaves others In Custody; all returned → Closed/Completed.
 - **Exceptions**: request (staff) + approve (owner) with mandatory reason; blocks creation until approved/rejected.
@@ -58,6 +59,7 @@ Microcopy is concise, factual, and action-oriented. Use canonical glossary terms
 - Credit financial statuses: Active (Pending Disbursement), Active, Overdue, Settled (Items Pending Handover), Closed / Completed, Closed (Collateral Exception), Cancelled / Undisbursed.
 - Custody states per item: In Custody, Returned, Exception / Held.
 - Correction states: Correction Pending Approval → Approved (reversal posted) / Rejected (lock lifted).
+- **Propose adjustment states**: cold-load skeleton; empty/ineligible credit not found; ineligible status/balance; correction-pending lock; invalid amount; amount exceeds balance; negative resulting balance; no-op new effective balance; missing mandatory reason; invalid money; submitting; server error; pending approval; approved; rejected; offline/sensitive-action blocked if applicable. No silent success; no optimistic balance; no color-only error.
 - Photo exception states: Pending → Approved/Rejected.
 - Pending-disbursement: non-destructive worklist; never auto-cancelled.
 - Correction-pending lock: blocks new payments only on affected credit.
@@ -92,7 +94,7 @@ Microcopy is concise, factual, and action-oriented. Use canonical glossary terms
 4. **Credit review at the counter** — Kasun opens Credit #LN-1042 from Sunil's profile → scans outstanding-balance hero, due-date pill, collateral custody badges, and last receipts → taps Record Payment (or logs a follow-up note when overdue). Owner sees Extend Due Date inline.
    - Climax: correct credit selected, balance verified against receipts, action taken in one screen — no navigation to a separate ledger.
 5. **Payment correction (UJ-4)** — request correction with mandatory reason → correction-pending lock on that credit → owner approves (reversal posted, lock lifted) or rejects with reason → repost correct payment.
-5b. **Partial forgiveness at settlement** — staff proposes a credit adjustment (forgiven amount, or new effective balance from which the delta is derived) with mandatory reason → correction-pending lock on that credit → owner approves (immutable `adjustment_credit` posted, lock lifted) or rejects with reason → staff settles the remainder via the normal payment/settle path.
+5b. **Partial forgiveness at settlement / Propose adjustment** — staff proposes a credit adjustment (forgiven amount, or new effective balance from which the delta is derived) with mandatory reason → correction-pending lock on that credit → any active user approves (immutable `adjustment_credit` posted, lock lifted) or rejects with reason → staff settles the remainder via the normal payment/settle path.
 6. **Overdue review + extension (UJ-5)** — auto-overdue badge at local midnight after due date → owner queue review → call borrower → extend due date with reason → status resets to Active; promise-to-pay logging; structured resolutions.
 
 ## Inspiration & Anti-patterns
@@ -114,6 +116,30 @@ Local append-only queue records events first; server audit trail appended on syn
 
 ### Receipts & Audit
 Immutable snapshots at payment confirmation capture shop profile, amounts, balances, timestamps, actor. Reprint adds `*** REPRINT ***` + reprint timestamp + audit entry. Audit trail append-only; no edit/delete even by owner/admin.
+
+### Propose Adjustment Screen
+**Surface.** `Propose adjustment`, reached from Credit Details / settle flow; backed by `lib/features/customers/presentation/adjustment_proposal_screen.dart`. **Layout.** Single column always; app bar; back; scrollable content; sticky full-width primary action on small screens; max readable width on web; no two-pane requirement. **Goal.** Counter-speed, fewer clicks, exact money, clear consequence, audit-safe.
+
+**Header & summary.** Canonical title **Propose adjustment**. Summary card (`adjustment-summary`): credit reference; outstanding balance in mono LKR; status pill; workflow; eligibility; `Correction pending` lock if applicable. Current balance is always visible. No floating-point; integer minor units; `Money.format()`.
+
+**Adjustment input.** Segmented control: **Amount + direction** (default) / **New effective balance**. 
+- Amount + direction: positive amount, `LKR`, `e.g. 1,500.00`, max hint when reducing; direction radio cards **Reduce balance** (`adjustment_credit`, partial forgiveness; cannot exceed outstanding; cannot go below zero) / **Increase balance** (`adjustment_debit`, e.g. undercharge). 
+- New effective balance: final balance after approval; `0.00` allowed to reduce to zero; cannot be negative; cannot equal current balance; system derives positive adjustment and direction; show derived delta. 
+Do not rename **Settle in full** payment action; **Propose adjustment** is separate forgiveness/adjustment, not payment.
+
+**Preview.** `balance-preview`: current balance → adjustment (reduce/increase, derived if applicable) → **Balance after approval**. Preview is informational; no optimistic balance; no balance change until approved. Keep preview visible while entering. 
+
+**Reason.** Mandatory non-empty business explanation; label **Reason (required for audit)**; trim; no empty; retain text on error; concise hint **Why? Include who agreed and evidence.** Counter-speed copy; no extra clicks. Audit records actor, target credit, pre/post balance, reason; append-only; no edit/delete.
+
+**Validation.** Inline; specific rule + current value; `validation-message` for errors; `blocked-message` for disabled-submit reason; don't show only color; don't silently clear; submit disabled if invalid/in-flight/no-op/ineligible/pending correction/missing reason; submit label **Submit for approval**; submitting disables + spinner; idempotent submit key; server error retained; no silent success.
+
+**Eligibility.** Only active or overdue credits; positive outstanding balance; no pending correction; active user; tenant scoped. Blocked reason exact. Pending correction lock blocks new adjustments and payments on that credit only.
+
+**Outcome.** Successful submit → `pending_approval`, not applied balance; clear confirmation; payments locked; any active user may approve/reject in v1; no separate owner-only requirement in this redesign. [NOTE FOR UX] Current shipped `adjustment_proposal_screen.dart` applies immediately (`applyImmediately: true`) and says no Shop Owner approval; Story 5.6 says pending owner approval. Reconcile with `bmad-correct-course` before `bmad-build`; this spine reflects Raheek's 2026-11-27 UX choice.
+
+**Accessibility.** Labels; tab order; Enter submit; Esc back; visible focus; touch targets ≥44px; screen-reader labels; inline errors announced; color + text; dynamic type; no truncation; reduce motion; keyboard numeric input; no color-only status. 
+
+**Visual reference.** [mockups/propose-adjustment.html](mockups/propose-adjustment.html) illustrates one canonical state plus validation/preview; spine wins on conflict.
 
 ### Credit Details Screen
 Single-agreement overview surface (balance hero + collateral custody + payment history + follow-ups). Composition confirmed 2026-11-17: mobile single-column, web counter two-column (form/summary left, payments/notes right, max 1200px). Visual references: [mockups/credit-details-mobile.html](mockups/credit-details-mobile.html) · [mockups/credit-details-web.html](mockups/credit-details-web.html). Spines win on conflict with mocks.

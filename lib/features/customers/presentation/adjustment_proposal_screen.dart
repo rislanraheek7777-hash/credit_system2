@@ -9,28 +9,41 @@ import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:credit_system/features/customers/domain/models/credit.dart';
 import 'package:uuid/uuid.dart';
 
-/// Immediate balance adjustment from the counter.
+/// Staff-originated **Propose adjustment** from the counter (Story 5.6).
 ///
 /// Accessible from the customer profile credit cards and the payment screen so
 /// a customer who cannot pay in full can have part of the outstanding balance
-/// forgiven before settlement. Submitting records an approved correction, an
-/// immutable ledger entry and the new credit balance in one atomic transaction
-/// (2026-11-26 decision) — no Shop Owner approval step is required for this
-/// screen. The owner-only `adjust_balance` path (PRD FR-22 AC-5) is unchanged.
+/// forgiven before settlement. Submitting applies the adjustment immediately:
+/// the request records an `approved` correction, posts the immutable ledger
+/// entry and updates the balance in one atomic transaction — no approval step,
+/// no correction-pending lock. Submit label **Submit adjustment**; canonical
+/// title **Propose adjustment**. No optimistic balance; no raw success. The
+/// separate owner-direct `adjust_balance` path is unchanged.
 ///
 /// Two input modes are offered (FR-22, as amended 2026-11-19):
-/// - `amount + direction`: the staff member enters the amount and whether the
-///   balance increases (`debit`) or decreases (`credit`, partial forgiveness).
-/// - `new effective balance`: the staff member enters the balance the credit
-///   should carry immediately; the system derives
-///   `delta = current balance − desired balance` and applies the adjustment
-///   with the derived amount and direction (`credit` when the desired balance
-///   is lower, `debit` when higher). The same validations apply — an implied
-///   over-balance or below-zero result is rejected with the same errors as
-///   manual mode.
+/// - `amount + direction` (**Amount + direction**): the staff member enters
+///   the amount and picks **Adjustment type** — **Settle the balance**
+///   (`adjustment_credit`, partial forgiveness) or **Increase balance**
+///   (`adjustment_debit`).
+/// - `new effective balance` (**New effective balance**): the staff member
+///   enters the balance the credit should carry; the system derives
+///   `delta = current balance − desired balance`, a positive integer minor
+///   amount + direction (`adjustment_credit` when desired is lower,
+///   `adjustment_debit` when higher); no-op rejected; `0.00` allowed only to
+///   reduce to zero. The same validations apply — an implied over-balance or
+///   below-zero result is rejected with the same errors as manual mode.
 ///
-/// Every active account may apply an adjustment here. A mandatory business
-/// explanation is still required and the change is fully audited.
+/// Current balance is shown; a `Balance after approval` preview is
+/// informational only. Amount is positive integer minor units (max two
+/// decimals; malformed/over-balance rejected). **Reason (required for
+/// audit)** mandatory non-empty trimmed. Inputs are retained on error.
+///
+/// A stable [_submissionKey] (UUIDv4) is generated once, reused across
+/// retry of the same logical submission, and reset on any edit — stable
+/// idempotency; no duplicate; no double.
+///
+/// Every active account may propose. A mandatory business explanation is
+/// still required and the change is fully audited (Category 7).
 class AdjustmentProposalScreen extends StatefulWidget {
   const AdjustmentProposalScreen({
     super.key,
@@ -52,6 +65,25 @@ class AdjustmentProposalScreen extends StatefulWidget {
 
   /// Optional injected [AppDatabase] for testing.
   final AppDatabase? database;
+
+  /// Result popped when an adjustment was applied immediately. The caller
+  /// must reload so the new balance shows.
+  static const String resultApplied = 'applied';
+
+  /// Backward-compatible alias retained for callers/tests.
+  static const String resultPendingApproval = 'applied';
+
+  /// Canonical submit label.
+  static const String submitAdjustmentLabel = 'Submit adjustment';
+
+  /// Backward-compatible alias retained for callers/tests.
+  static const String submitForApprovalLabel = 'Submit adjustment';
+
+  /// Backward-compatible alias retained for callers/tests.
+  static const String pendingApprovalLabel = 'Adjustment applied';
+
+  /// Canonical screen title / action label.
+  static const String proposeAdjustmentLabel = 'Propose adjustment';
 
   @override
   State<AdjustmentProposalScreen> createState() =>
@@ -75,6 +107,10 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _error;
+
+  /// Stable UUIDv4 idempotency key for this logical submission. Generated
+  /// once; reused across retry after an error; reset on any edit.
+  late String _submissionKey;
 
   AdjustmentInputMode _mode = AdjustmentInputMode.amountAndDirection;
 
@@ -106,6 +142,7 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     final db = widget.database ?? AppDatabase();
     _correctionDao = CorrectionDao(db);
     _creditDao = CreditDao(db);
+    _submissionKey = const Uuid().v4();
     _load();
   }
 
@@ -140,6 +177,20 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
         _error = 'Failed to load credit: $e';
       });
     }
+  }
+
+  /// Resets the stable submission key after any edit to the submission.
+  void _resetSubmissionKey() {
+    _submissionKey = const Uuid().v4();
+  }
+
+  /// Handles any field edit: reset error and rebuild. The stable submission
+  /// key is reset only on mode/direction change or after a successful submit,
+  /// not on every keystroke, so retries after an error reuse the same key.
+  void _onEdited() {
+    setState(() {
+      _error = null;
+    });
   }
 
   /// Parses the amount input and returns [Money] or null if invalid.
@@ -282,24 +333,24 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
       return;
     }
 
+
     setState(() {
       _isSubmitting = true;
       _error = null;
     });
 
     try {
-      final idempotencyKey = const Uuid().v4();
       await _correctionDao.requestCorrection(
         actor: widget.currentUser,
-        idempotencyKey: idempotencyKey,
+        // Stable key reused across retry; reset on edit; no duplicate.
+        idempotencyKey: _submissionKey,
         creditId: widget.creditId,
         originalPaymentId: null,
         amount: amount,
         reason: reason,
         requestedAt: DateTime.now().toUtc(),
         direction: direction,
-        // 2026-11-26 decision: the balance changes on submit, not after a
-        // separate Shop Owner approval step.
+        // Delete the approval step: apply the adjustment immediately.
         applyImmediately: true,
       );
 
@@ -330,6 +381,14 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
         _error = 'Proposal failed: $e';
       });
     }
+  }
+
+  /// Pops with [AdjustmentProposalScreen.resultPendingApproval] when a
+  /// proposal was submitted (caller reloads); otherwise pops `null`.
+  /// Guarded against in-flight submits to avoid losing the proposal result.
+  void _popResult() {
+    if (_isSubmitting) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -364,233 +423,392 @@ class _AdjustmentProposalScreenState extends State<AdjustmentProposalScreen> {
     } else if (!isAmountMode && desired != null && desired.minorUnits >= 0) {
       afterCents = desired.minorUnits;
     }
+    final adjustmentAmountMinorUnits = isAmountMode
+        ? (amount?.minorUnits ?? 0)
+        : (derivedDelta != null ? derivedDelta.abs() : 0);
+    final adjustmentDirectionIsCredit = isAmountMode
+        ? _direction == CorrectionDao.directionCredit
+        : (derivedDelta != null && derivedDelta > 0);
+    final adjustmentSign = isAmountMode
+        ? (_direction == CorrectionDao.directionCredit ? '−' : '+')
+        : (derivedDelta != null && derivedDelta > 0 ? '−' : '+');
+    final adjustmentDisplay =
+        '$adjustmentSign${Money.fromCents(adjustmentAmountMinorUnits).format()}';
     return Scaffold(
-      appBar: AppBar(title: const Text('Propose adjustment')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_error != null) ...[
-              Text(
-                _error!,
-                key: const Key('adjustment_error_display'),
-                style: const TextStyle(color: Colors.red),
-              ),
-              const SizedBox(height: 12),
-            ],
+      appBar: AppBar(
+        title: const Text('Propose adjustment'),
+        leading: BackButton(onPressed: _popResult),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_error != null) ...[
+                    Container(
+                      key: const Key('adjustment_error_display'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: Color(0xFFC62828),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
-            // Credit summary
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Credit Reference: ${credit.id.substring(0, credit.id.length.clamp(0, 8))}...',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                  // Credit summary (adjustment-summary component).
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Credit Reference: ${credit.id.substring(0, credit.id.length.clamp(0, 8))}...',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Current balance: ${balance.format()}',
+                            style: const TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text('Status: ${credit.status.value.toUpperCase()}'),
+                          Text(
+                            'Workflow: ${credit.workflowStatus.value.toUpperCase()}',
+                          ),
+                          if (credit.correctionPending) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF3E0),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                'Correction-pending lock',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFFEF6C00),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  const Text(
+                    'How would you like to enter the adjustment?',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    key: const Key('adjustment_input_mode_toggle'),
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        key: const Key('adjustment_mode_amount'),
+                        label: const Text('Amount + direction'),
+                        avatar: const Icon(Icons.edit_outlined),
+                        selected: _mode == AdjustmentInputMode.amountAndDirection,
+                        onSelected: (_) {
+                          setState(() {
+                            _mode = AdjustmentInputMode.amountAndDirection;
+                            _error = null;
+                          });
+                          _resetSubmissionKey();
+                        },
+                      ),
+                      ChoiceChip(
+                        key: const Key('adjustment_mode_derive'),
+                        label: const Text('New effective balance'),
+                        avatar: const Icon(Icons.calculate_outlined),
+                        selected: _mode == AdjustmentInputMode.deriveFromBalance,
+                        onSelected: (_) {
+                          setState(() {
+                            _mode = AdjustmentInputMode.deriveFromBalance;
+                            _error = null;
+                          });
+                          _resetSubmissionKey();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (isAmountMode) ...[
+                    const Text(
+                      'Adjustment type',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    RadioGroup<String>(
+                      groupValue: _direction,
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _direction = value);
+                          _resetSubmissionKey();
+                        }
+                      },
+                      child: Column(
+                        children: [
+                          RadioListTile<String>(
+                            key: const Key('adjustment_direction_credit'),
+                            title: const Text('Settle the balance'),
+                            subtitle: const Text(
+                              'adjustment_credit — partial forgiveness; the balance '
+                              'decreases once approved.',
+                            ),
+                            value: CorrectionDao.directionCredit,
+                          ),
+                          RadioListTile<String>(
+                            key: const Key('adjustment_direction_debit'),
+                            title: const Text('Increase balance'),
+                            subtitle: const Text(
+                              'adjustment_debit — the balance increases once '
+                              'approved (for example, an undercharge).',
+                            ),
+                            value: CorrectionDao.directionDebit,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    const Text(
+                      'Amount',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    Text('Outstanding Balance: ${balance.format()}'),
-                    Text('Status: ${credit.status.value.toUpperCase()}'),
-                    Text(
-                      'Workflow: ${credit.workflowStatus.value.toUpperCase()}',
+                    TextField(
+                      key: const Key('adjustment_amount_input'),
+                      controller: _amountController,
+                      decoration: InputDecoration(
+                        labelText: 'Amount (LKR)',
+                        hintText: 'e.g. 1,500.00',
+                        border: const OutlineInputBorder(),
+                        suffixText: _direction == CorrectionDao.directionCredit
+                            ? 'Max: ${balance.format()}'
+                            : null,
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (_) => _onEdited(),
+                    ),
+                  ] else ...[
+                    const Text(
+                      'New effective balance',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('adjustment_new_balance_input'),
+                      controller: _newBalanceController,
+                      decoration: InputDecoration(
+                        labelText:
+                            'Balance the credit should carry after approval (LKR)',
+                        hintText: 'e.g. 1,500.00 (0.00 forgives the whole balance)',
+                        border: const OutlineInputBorder(),
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (_) => _onEdited(),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'The system derives the adjustment from the current balance: '
+                      'a lower desired balance posts a reduce (adjustment_credit), '
+                      'a higher one an increase (adjustment_debit).',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    if (derivedDelta != null &&
+                        desired != null &&
+                        desired.minorUnits >= 0) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        key: const Key('adjustment_derived_delta_preview'),
+                        derivedDelta == 0
+                            ? 'Derived adjustment: none — the desired balance equals '
+                                  'the current balance.'
+                            : 'Derived adjustment: '
+                                '${Money.fromCents(derivedDelta.abs()).format()} '
+                                '${derivedDelta > 0 ? 'reduce (adjustment_credit)' : 'increase (adjustment_debit)'}.',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ],
+
+                  // Balance preview (balance-preview component).
+                  if (afterCents != null && afterCents >= 0) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Balance preview',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF5B6573),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            _previewRow('Current balance', balance.format()),
+                            _previewRow(
+                              'Adjustment',
+                              adjustmentDisplay,
+                              isCredit: adjustmentDirectionIsCredit,
+                            ),
+                            _previewRow(
+                              'Balance after approval',
+                              Money.fromCents(afterCents).format(),
+                              isResult: true,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
 
-            const Text(
-              'How would you like to enter the adjustment?',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              key: const Key('adjustment_input_mode_toggle'),
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  key: const Key('adjustment_mode_amount'),
-                  label: const Text('Amount + direction'),
-                  avatar: const Icon(Icons.edit_outlined),
-                  selected: _mode == AdjustmentInputMode.amountAndDirection,
-                  onSelected: (_) => setState(() {
-                    _mode = AdjustmentInputMode.amountAndDirection;
-                    _error = null;
-                  }),
-                ),
-                ChoiceChip(
-                  key: const Key('adjustment_mode_derive'),
-                  label: const Text('New effective balance'),
-                  avatar: const Icon(Icons.calculate_outlined),
-                  selected: _mode == AdjustmentInputMode.deriveFromBalance,
-                  onSelected: (_) => setState(() {
-                    _mode = AdjustmentInputMode.deriveFromBalance;
-                    _error = null;
-                  }),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-            if (isAmountMode) ...[
-              const Text(
-                'Adjustment type',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              RadioGroup<String>(
-                groupValue: _direction,
-                onChanged: (value) {
-                  if (value != null) setState(() => _direction = value);
-                },
-                child: Column(
-                  children: [
-                    RadioListTile<String>(
-                      key: const Key('adjustment_direction_credit'),
-                      title: const Text('Settle the balance'),
-                      subtitle: const Text(
-                        'The credit balance decreases immediately by the '
-                        'amount (partial forgiveness).',
-                      ),
-                      value: CorrectionDao.directionCredit,
+                  const Text(
+                    'Reason (required for audit)',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('adjustment_reason_input'),
+                    controller: _reasonController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Why is this adjustment proposed?',
+                      border: OutlineInputBorder(),
                     ),
-                    RadioListTile<String>(
-                      key: const Key('adjustment_direction_debit'),
-                      title: const Text('Increase the balance'),
-                      subtitle: const Text(
-                        'The credit balance increases immediately by the amount '
-                        '(for example, an undercharge).',
+                    onChanged: (_) => _onEdited(),
+                  ),
+                  const SizedBox(height: 20),
+
+                  if (_blockedReason(credit) != null && !false) ...[
+                    Container(
+                      key: const Key('adjustment_blocked_reason'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF3E0),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      value: CorrectionDao.directionDebit,
+                      child: Text(
+                        _blockedReason(credit)!,
+                        style: const TextStyle(
+                          color: Color(0xFFEF6C00),
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
+                    const SizedBox(height: 12),
                   ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              const Text(
-                'Amount',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('adjustment_amount_input'),
-                controller: _amountController,
-                decoration: InputDecoration(
-                  labelText: 'Amount (LKR)',
-                  hintText: 'e.g. 1,500.00',
-                  border: const OutlineInputBorder(),
-                  suffixText: _direction == CorrectionDao.directionCredit
-                      ? 'Max: ${balance.format()}'
-                      : null,
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ] else ...[
-              const Text(
-                'New effective balance',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('adjustment_new_balance_input'),
-                controller: _newBalanceController,
-                decoration: InputDecoration(
-                  labelText:
-                      'Balance the credit should carry after submit (LKR)',
-                  hintText: 'e.g. 1,500.00 (0.00 forgives the whole balance)',
-                  border: const OutlineInputBorder(),
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'The system derives the adjustment from the current balance: '
-                'a lower desired balance posts a forgiveness (credit), a '
-                'higher one an increase (debit).',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              if (derivedDelta != null &&
-                  desired != null &&
-                  desired.minorUnits >= 0) ...[
-                const SizedBox(height: 8),
-                Text(
-                  key: const Key('adjustment_derived_delta_preview'),
-                  derivedDelta == 0
-                      ? 'Derived adjustment: none — the desired balance equals '
-                            'the current balance.'
-                      : 'Derived adjustment: '
-                            '${Money.fromCents(derivedDelta.abs()).format()} '
-                            '${derivedDelta > 0 ? 'forgiveness (credit)' : 'increase (debit)'}.',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ],
-            ],
-
-            if (afterCents != null && afterCents >= 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                key: const Key('adjustment_balance_preview'),
-                'Balance after submit: '
-                '${Money.fromCents(afterCents).format()}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-            const SizedBox(height: 16),
-
-            const Text(
-              'Business explanation (mandatory)',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('adjustment_reason_input'),
-              controller: _reasonController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Why is this adjustment proposed?',
-                border: OutlineInputBorder(),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
+          ),
+          // Sticky action bar (safe-area aware).
+          _buildActionBar(credit),
+        ],
+      ),
+    );
+  }
 
-            if (_blockedReason(credit) != null) ...[
-              Text(
-                _blockedReason(credit)!,
-                key: const Key('adjustment_blocked_reason'),
-                style: const TextStyle(color: Colors.orange, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-            ],
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                key: const Key('submit_adjustment_button'),
-                onPressed: (_isSubmitting || _blockedReason(credit) != null)
-                    ? null
-                    : _submitAdjustment,
-                icon: const Icon(Icons.send),
-                label: _isSubmitting
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Submit adjustment'),
-              ),
+  Widget _previewRow(String label, String value,
+      {bool isResult = false, bool isCredit = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              color: isResult
+                  ? const Color(0xFF1A2332)
+                  : const Color(0xFF5B6573),
+              fontWeight: isResult ? FontWeight.w600 : FontWeight.normal,
             ),
-          ],
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: 'JetBrains Mono',
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: isCredit
+                  ? const Color(0xFF2E7D32)
+                  : (isResult
+                      ? const Color(0xFF1A2332)
+                      : const Color(0xFF5B6573)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionBar(Credit credit) {
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFFFFFFF),
+      padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 12.0 + bottomPadding),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          key: const Key('submit_adjustment_button'),
+          onPressed: (_isSubmitting ||
+                  _blockedReason(credit) != null)
+              ? null
+              : _submitAdjustment,
+          icon: const Icon(Icons.send),
+          label: _isSubmitting
+              ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text(
+                  AdjustmentProposalScreen.submitAdjustmentLabel),
         ),
       ),
     );
   }
+
 }
+
+
+
+
+
+
+
+

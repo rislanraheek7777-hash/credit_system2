@@ -170,6 +170,17 @@ class _CollateralPhotoExceptionReviewScreenState
 
       await _exceptionDao.updateException(withReview);
 
+      // Emit Category 3 audit event for the approval (FR-31, Story 3.6).
+      await _exceptionDao.emitExceptionAuditEvent(
+        shopId: widget.shopId,
+        exceptionId: exception.id,
+        collateralItemId: exception.collateralItemId,
+        action: 'approve',
+        actorId: widget.currentUser.id,
+        reviewNotes: 'Approved by Shop Owner',
+        reviewedAt: now,
+      );
+
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -232,6 +243,17 @@ class _CollateralPhotoExceptionReviewScreenState
       );
 
       await _exceptionDao.updateException(withReview);
+
+      // Emit Category 3 audit event for the rejection (FR-31, Story 3.6).
+      await _exceptionDao.emitExceptionAuditEvent(
+        shopId: widget.shopId,
+        exceptionId: exception.id,
+        collateralItemId: exception.collateralItemId,
+        action: 'reject',
+        actorId: widget.currentUser.id,
+        reviewNotes: rejectionReason.trim(),
+        reviewedAt: now,
+      );
 
       if (!mounted) return;
       setState(() {

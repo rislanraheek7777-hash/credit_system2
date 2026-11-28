@@ -45,6 +45,9 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
   bool _isLoading = true;
   String? _error;
 
+  /// Currently selected status filter. `null` means "show all credits".
+  CreditStatus? _statusFilter;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +55,12 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
   }
 
   Future<void> _refresh() => _loadCredits(showLoading: false);
+
+  /// Credits after applying the selected status filter.
+  List<Credit> get _filteredCredits {
+    if (_statusFilter == null) return _credits;
+    return _credits.where((c) => c.status == _statusFilter).toList();
+  }
 
   Future<void> _loadCredits({bool showLoading = true}) async {
     setState(() {
@@ -196,42 +205,98 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
     );
   }
 
-  /// Main body with summary metrics and credit list.
+  /// Main body with filter, summary metrics and credit list.
   Widget _buildBody() {
+    final credits = _filteredCredits;
     return CustomScrollView(
       // Always scrollable so pull-to-refresh still arms when the portfolio is
       // short enough to fit the viewport.
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        // --- Summary header ---
-        _buildSummaryHeader(),
-
-        // --- Credit list ---
-        SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final credit = _credits[index];
-              return _CreditCard(
-                credit: credit,
-                customer: _customersById[credit.customerId],
-                shopTimeZone: _shopTimeZone,
-                currentUser: widget.currentUser,
-                database: widget.database,
-              );
-            },
-            childCount: _credits.length,
+        // --- Status filter ---
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: DropdownButtonFormField<CreditStatus?>(
+              key: const Key('credit_status_filter'),
+              initialValue: _statusFilter,
+              decoration: const InputDecoration(
+                labelText: 'Filter by status',
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem<CreditStatus?>(
+                  value: null,
+                  child: Text('All'),
+                ),
+                ...CreditStatus.values.map(
+                  (status) => DropdownMenuItem<CreditStatus?>(
+                    value: status,
+                    child: Text(
+                      status.value[0].toUpperCase() +
+                          status.value.substring(1),
+                    ),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() => _statusFilter = value);
+              },
+            ),
           ),
         ),
+
+        // --- Summary header ---
+        _buildSummaryHeader(credits),
+
+        // --- Credit list ---
+        if (credits.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Center(
+                child: Text(
+                  'No credits match the selected filter.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final credit = credits[index];
+                return _CreditCard(
+                  credit: credit,
+                  customer: _customersById[credit.customerId],
+                  shopTimeZone: _shopTimeZone,
+                  currentUser: widget.currentUser,
+                  database: widget.database,
+                );
+              },
+              childCount: credits.length,
+            ),
+          ),
       ],
     );
   }
 
   /// Summary header with key metrics and quick stats.
-  Widget _buildSummaryHeader() {
+  Widget _buildSummaryHeader([List<Credit>? credits]) {
+    final list = credits ?? _filteredCredits;
     final totalPrincipal =
-        _credits.fold<int>(0, (sum, l) => sum + l.principalCents);
+        list.fold<int>(0, (sum, l) => sum + l.principalCents);
     final totalBalance =
-        _credits.fold<int>(0, (sum, l) => sum + l.balanceCents);
+        list.fold<int>(0, (sum, l) => sum + l.balanceCents);
     final totalCollected = totalPrincipal - totalBalance;
 
     return SliverToBoxAdapter(
@@ -267,7 +332,7 @@ class _CreditDetailsScreenState extends State<CreditDetailsScreen> {
                 children: [
                   _MetricTile(
                     label: 'Total Credits',
-                    value: _credits.length.toString(),
+                    value: list.length.toString(),
                     icon: Icons.account_balance_wallet,
                     color: Colors.blue,
                   ),

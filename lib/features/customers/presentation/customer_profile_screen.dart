@@ -179,8 +179,9 @@ class _CreditStatusSection extends StatelessWidget {
 /// Settled).
 ///
 /// Tapping a credit's tile opens its payment screen directly. Each card also
-/// offers a "Settle" action (Story 5.6) to every active actor; it is
-/// disabled with a lock subtitle while a proposal is pending on the credit.
+/// offers a canonical "Propose adjustment" action (Story 5.6) to every
+/// active actor; it is disabled with a Correction-pending lock subtitle
+/// while a proposal is pending on the credit.
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({
     super.key,
@@ -332,14 +333,14 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     }
   }
 
-  /// Opens the immediate-adjustment screen for [credit] and, when the staff
-  /// member submitted an adjustment, reloads the credit list (so the new
-  /// balance shows) and confirms with a SnackBar.
+  /// Opens the canonical **Propose adjustment** screen for [credit] and, when
+  /// the staff member applied an adjustment, reloads the credit list (so the
+  /// new balance shows) and confirms with a SnackBar.
   ///
-  /// The adjustment screen pops with `true` only when an adjustment was
-  /// applied; backing out returns nothing, so no confirmation is shown.
+  /// The adjustment screen pops `true` only when an adjustment was applied
+  /// immediately; backing out returns nothing, so no confirmation is shown.
   Future<void> _requestAdjustment(Credit credit) async {
-    final proposed = await Navigator.of(context).push<bool>(
+    final applied = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => AdjustmentProposalScreen(
           shopId: widget.shopId,
@@ -352,10 +353,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
     if (!mounted) return;
 
-    // No result means the user backed out without applying anything;
-    // only a record reload (so the new balance shows) runs after a real
-    // adjustment.
-    if (proposed != true) return;
+    // No result means the user backed out without applying anything.
+    if (applied != true) return;
 
     // Reload from the database so the credit list reflects the new balance.
     await _loadProfile(showLoading: false);
@@ -364,7 +363,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Adjustment applied. The credit balance was updated.'),
+        content: Text(
+          'Adjustment applied immediately. The credit balance has been '
+          'updated in the ledger.',
+        ),
         duration: Duration(seconds: 4),
       ),
     );

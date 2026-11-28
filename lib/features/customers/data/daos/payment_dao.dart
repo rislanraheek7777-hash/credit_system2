@@ -83,7 +83,11 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
   ///    existing receipt without re-posting.
   /// 3. Eligibility: credit must exist in actor's shop, be disbursed, and have
   ///    a positive outstanding balance.
-  /// 4. Overpayment block: amount must not exceed the current balance.
+  /// 4. Correction-pending lock: payments are blocked strictly on a credit
+  ///    with a pending correction/adjustment; other credits remain
+  ///    operational; lifted on approve/reject; re-checked inside the
+  ///    transaction.
+  /// 5. Overpayment block: amount must not exceed the current balance.
   /// 5. Atomic transaction:
   ///    a. Insert idempotency guard row in `sync_queue` (unique constraint
   ///       on `(shop_id, idempotency_key)` prevents duplicates).
@@ -171,6 +175,18 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
       );
     }
 
+    // --- Correction-pending lock (Story 5.3/5.5/5.6): while a correction or
+    //     adjustment is `pending_approval`, payments are blocked strictly on
+    //     that credit; other credits remain operational. Lifted on
+    //     approve/reject. ---
+    if (credit.correctionPending) {
+      throw StateError(
+        'Correction-pending lock: a correction or adjustment is pending '
+        'approval on this credit; payments are blocked until it is approved '
+        'or rejected.',
+      );
+    }
+
     // --- Overpayment block ---
     if (amount.minorUnits > credit.balanceCents) {
       throw CreditOverpaymentException(
@@ -208,6 +224,15 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
         throw StateError(
           'Cannot record payment: credit ID "$creditId" not found in shop '
           '"${actor.shopId}".',
+        );
+      }
+
+      // --- Correction-pending lock re-checked inside the transaction. ---
+      if (currentCredit.correctionPending) {
+        throw StateError(
+          'Correction-pending lock: a correction or adjustment is pending '
+          'approval on this credit; payments are blocked until it is approved '
+          'or rejected.',
         );
       }
 
@@ -274,7 +299,8 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
                     l.status.isIn([
                       CreditStatus.active.value,
                       CreditStatus.overdue.value,
-                    ]),
+                    ]) &
+                    l.correctionPending.equals(false),
               ))
               .write(
                 CreditsCompanion(

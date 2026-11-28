@@ -13,17 +13,37 @@ import '../../../../core/data/local/tables/sync_queue_table.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/permissions/authorization_guard.dart';
 
+import '../../../../core/permissions/app_permission.dart';
 import '../../../../features/auth/domain/models/app_user.dart';
 import '../../domain/models/credit.dart';
 import 'package:uuid/uuid.dart';
 
 part 'correction_dao.g.dart';
 
-/// Data Access Officer for controlled financial correction requests (Story 5.5).
+/// Data Access Officer for controlled financial correction requests
+/// (Story 5.5 payment corrections + Story 5.6 balance adjustments).
 ///
 /// All queries are strictly scoped to [shopId] to enforce tenant isolation.
 /// A correction request can only be created, approved, or rejected within its
-/// owning shop.
+/// owning shop. The actor's active status and tenant are re-checked, and the
+/// credit is re-read and re-validated, inside the transaction at submit and
+/// at approval/rejection (no partial commit; concurrent change rolls back).
+///
+/// Authorization split (Story 5.6, pending any-user approval; no schema
+/// change; `approveCorrections` retained but non-enforcing for adjustments):
+/// - **Balance adjustments** (`originalPaymentId == null`): any active user
+///   may propose; any active user may approve or reject; no self-approval
+///   restriction; no balance change until approval; `applyImmediately` is
+///   NOT used for the redesigned staff-originated adjustment flow (the
+///   pending `applyImmediately: false` path is canonical); a separate
+///   immediate-apply path for non-payment adjustments is preserved and
+///   requires only an active user. Proposal, approve and reject append
+///   Category 7 audit events.
+/// - **Payment corrections** (`originalPaymentId != null`): proposal by any
+///   active user; approval/rejection is Shop Owner only (`approveCorrections`
+///   payment-correction path); the requester cannot approve or reject their
+///   own payment correction; `applyImmediately` is rejected. Payment-
+///   correction behavior is otherwise unchanged.
 ///
 /// Writes use `attachedDatabase.transaction()` with `BEGIN IMMEDIATE` semantics
 /// (Drift default), so the correction record, the credit lock/balance update,
@@ -131,28 +151,47 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     );
   }
 
-  /// Submits a correction request for a payment on [creditId].
+  /// Submits a correction request for a payment on [creditId], or (Story 5.6)
+  /// a staff-originated balance adjustment proposal when [originalPaymentId]
+  /// is null.
   ///
   /// Steps:
-  /// 1. Authorization: actor must be active (no role/permission gate).
-  /// 2. Input validation: idempotency key, credit id, amount and reason must be
-  ///    present; amount must be positive.
-  /// 3. Eligibility: the credit must exist in the actor's shop and must not
-  ///    already have a pending correction (the correction lock).
+  /// 1. Authorization: actor must be active (no role/permission gate; any
+  ///    active user may propose an adjustment or a payment correction);
+  ///    actor's tenant must match the credit's shop; active + tenant are
+  ///    re-checked inside the transaction.
+  /// 2. Input validation: idempotency key, credit id, amount and reason must
+  ///    be present; reason must be non-empty trimmed; amount must be positive
+  ///    integer minor units; direction must be `debit`/`credit`.
+  /// 3. Eligibility (adjustments only; `originalPaymentId == null`): the
+  ///    credit must be `active`/`overdue` with a positive outstanding balance
+  ///    and no pending correction; a `credit`-direction amount must not exceed
+  ///    the outstanding balance; no no-op adjustment; no negative resulting
+  ///    balance. Payment corrections keep the Story 5.5 path (no adjustment
+  ///    eligibility gate).
   /// 4. Atomic transaction:
-  ///    a. Insert idempotency guard row in `sync_queue` (unique constraint on
-  ///       `(shop_id, idempotency_key)` prevents duplicates).
-  ///    b. Set `correctionPending = true` on the credit (activates the lock).
-  ///    c. Insert the correction row.
-  ///    d. When [applyImmediately] is true (adjustment proposals only), post
-  ///       the ledger entry, approve the row in the same transaction and apply
-  ///       the new balance instead of waiting for a separate approver.
-  ///    e. Insert the local audit/sync queue entry.
+  ///    a. Re-read + re-validate the actor and the credit inside the
+  ///       transaction (concurrent change rolls back).
+  ///    b. Insert idempotency guard row in `sync_queue` (unique constraint on
+  ///       `(shop_id, idempotency_key)` prevents duplicates; stable key reused
+  ///       across retry returns the original result).
+  ///    c. Set `correctionPending = true` on the credit (correction-pending
+  ///       lock on that credit only; blocks payments + new adjustments;
+  ///       lifted on approve/reject).
+  ///    d. Insert the correction row.
+  ///    e. When [applyImmediately] is true (non-payment adjustments only;
+  ///       NOT the redesigned staff-originated pending flow), post the
+  ///       immutable ledger entry, approve the row in the same transaction
+  ///       and apply the new balance instead of waiting for a separate
+  ///       approver.
+  ///    f. Insert the local audit/sync queue entry.
   ///
-  /// Returns the recorded [CreditCorrection]: `pending_approval` by default,
-  /// or `approved` when [applyImmediately] is true.
+  /// Returns the recorded [CreditCorrection]: `pending_approval` by default
+  /// (no balance change until approval), or `approved` when
+  /// [applyImmediately] is true.
   ///
-  /// Throws [PermissionDeniedException] when the actor is deactivated.
+  /// Throws [PermissionDeniedException] when the actor is deactivated or not
+  /// a member of the actor's tenant.
   /// Throws [ArgumentError] when [idempotencyKey], [creditId], [reason] is
   /// blank, [amount] is not positive, [direction] is not 'debit' or
   /// 'credit', a `credit`-direction proposal references a non-null
@@ -160,9 +199,11 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   /// requested for a payment correction.
   /// Throws [StateError] when the credit does not exist in the actor's shop,
   /// is not eligible (`active`/`overdue` status, positive balance), when a
-  /// correction is already pending for that credit, or when a
-  /// `credit`-direction [amount] exceeds the outstanding balance. The
-  /// eligibility and over-balance checks are re-read inside the transaction.
+  /// correction is already pending for that credit, when the adjustment would
+  /// be a no-op or produce a negative balance, or when a `credit`-direction
+  /// [amount] exceeds the outstanding balance. The eligibility, no-op,
+  /// over-balance and negative-balance checks are re-read inside the
+  /// transaction.
   Future<CreditCorrection> requestCorrection({
     required AppUser actor,
     required String idempotencyKey,
@@ -180,6 +221,16 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         'Access denied: User account is deactivated.',
       );
     }
+
+    // --- Tenant scoping: normalize + a blank payment reference is no payment.
+    //     A `credit`-direction adjustment must not reference an original
+    //     payment; adjustment vs payment-correction are mutually exclusive. ---
+    final trimmedPaymentId = originalPaymentId?.trim();
+    final normalizedOriginalPaymentId =
+        (trimmedPaymentId == null || trimmedPaymentId.isEmpty)
+            ? null
+            : trimmedPaymentId;
+    final isAdjustmentProposal = normalizedOriginalPaymentId == null;
 
     // --- Input validation ---
     final key = idempotencyKey.trim();
@@ -211,9 +262,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         "direction must be 'debit' or 'credit'",
       );
     }
-    if (direction == directionCredit &&
-        originalPaymentId != null &&
-        originalPaymentId.trim().isNotEmpty) {
+    if (direction == directionCredit && !isAdjustmentProposal) {
       throw ArgumentError.value(
         originalPaymentId,
         'originalPaymentId',
@@ -223,8 +272,11 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
       );
     }
     // Immediate application is only valid for balance adjustments (no
-    // original payment). Payment corrections keep the review workflow.
-    if (applyImmediately && originalPaymentId != null) {
+    // original payment). Payment corrections keep the review workflow;
+    // `applyImmediately` is rejected for `originalPaymentId != null`.
+    // The redesigned staff-originated adjustment flow always submits
+    // `applyImmediately: false` (pending approval).
+    if (applyImmediately && !isAdjustmentProposal) {
       throw ArgumentError.value(
         originalPaymentId,
         'originalPaymentId',
@@ -265,7 +317,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     //     Disbursement is not required. Enforced here and re-checked in the
     //     transaction. Payment corrections (Story 5.5) are exempt — they must
     //     work on settled credits whose settling payment needs reversal. ---
-    if (originalPaymentId == null) {
+    if (isAdjustmentProposal) {
       _checkAdjustmentEligibility(credit);
     }
 
@@ -290,17 +342,17 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     }
 
     // --- Original payment, when supplied, must belong to this credit/shop ---
-    if (originalPaymentId != null && originalPaymentId.isNotEmpty) {
+    if (!isAdjustmentProposal) {
       final payment = await (select(payments)
             ..where((p) =>
                 p.shopId.equals(actor.shopId) &
-                p.id.equals(originalPaymentId) &
+                p.id.equals(normalizedOriginalPaymentId) &
                 p.creditId.equals(creditId)))
           .getSingleOrNull();
       if (payment == null) {
         throw StateError(
-          'Cannot request correction: payment ID "$originalPaymentId" not '
-          'found for credit ID "$creditId" in shop "${actor.shopId}".',
+          'Cannot request correction: payment ID "$normalizedOriginalPaymentId" '
+          'not found for credit ID "$creditId" in shop "${actor.shopId}".',
         );
       }
     }
@@ -310,6 +362,10 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     var duplicated = false;
 
     await attachedDatabase.transaction(() async {
+      // --- Re-read + re-validate the actor inside the transaction:
+      //     active + tenant checked at submit (concurrent change rolls back). ---
+      await _reReadActiveActor(actor.shopId, actor.id);
+
       // --- Re-read the credit inside the transaction to detect concurrent
       //     corrections/payments that changed the lock state. ---
       final currentCredit = await creditDaoGetById(actor.shopId, creditId);
@@ -319,10 +375,16 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           '"${actor.shopId}".',
         );
       }
+      // --- Tenant check inside the transaction ---
+      if (currentCredit.shopId != actor.shopId) {
+        throw const PermissionDeniedException(
+          'Access denied: credit belongs to another tenant.',
+        );
+      }
       // --- Re-check eligibility inside the transaction: the credit may have
       //     settled, cancelled or been fully paid between the reads.
       //     Adjustments only — payment corrections stay possible. ---
-      if (originalPaymentId == null) {
+      if (isAdjustmentProposal) {
         _checkAdjustmentEligibility(currentCredit);
       }
 
@@ -341,6 +403,21 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           'correction request.',
         );
       }
+      // --- No no-op adjustment inside the transaction ---
+      if (isAdjustmentProposal) {
+        final adjustmentDelta = direction == directionCredit
+            ? -amount.minorUnits
+            : amount.minorUnits;
+        if (currentCredit.balanceCents + adjustmentDelta ==
+                currentCredit.balanceCents ||
+            currentCredit.balanceCents + adjustmentDelta < 0) {
+          throw StateError(
+            'Cannot request adjustment: the adjustment would not change the '
+            'balance (no-op) or would produce a negative balance for credit '
+            'ID "$creditId" (current balance: ${currentCredit.balanceCents}).',
+          );
+        }
+      }
 
       // --- Idempotency guard row (written first so concurrent submissions
       //     with the same key cannot produce a second correction) ---
@@ -353,17 +430,21 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: requestCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 6,
+            // Story 5.6: adjustment proposal -> append-only Category 7;
+            // payment-correction proposal -> Category 6 (unchanged).
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'request',
             'actorId': actor.id,
             'creditId': creditId,
-            'originalPaymentId': originalPaymentId,
+            'originalPaymentId': normalizedOriginalPaymentId,
             'amountCents': amount.minorUnits,
             'direction': direction,
             'reason': cleanReason,
             'requestedAt': now.toIso8601String(),
             'shopId': actor.shopId,
+            // Correction-pending lock activated on this credit only.
+            'correctionPendingLock': true,
           }),
           createdAt: now,
           updatedAt: Value(now),
@@ -406,7 +487,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           id: correctionId,
           shopId: actor.shopId,
           creditId: creditId,
-          originalPaymentId: Value(originalPaymentId),
+          originalPaymentId: Value(normalizedOriginalPaymentId),
           requestedByUserId: actor.id,
           correctionAmountCents: amount.minorUnits,
           direction: Value(direction),
@@ -510,17 +591,19 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: requestCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 6,
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'request',
             'actorId': actor.id,
             'creditId': creditId,
-            'originalPaymentId': originalPaymentId,
+            'originalPaymentId': normalizedOriginalPaymentId,
             'amountCents': amount.minorUnits,
             'direction': direction,
             'reason': cleanReason,
             'requestedAt': now.toIso8601String(),
             'shopId': actor.shopId,
+            // Correction-pending lock activated on this credit only.
+            'correctionPendingLock': true,
           }),
           createdAt: now,
           updatedAt: Value(now),
@@ -571,24 +654,33 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
   ///
   /// Returns the approved [CreditCorrection].
   ///
-  /// Throws [PermissionDeniedException] when the actor is not an active
-  /// Shop Owner.
+  /// Throws [PermissionDeniedException] when the actor is deactivated, not a
+  /// member of the actor's tenant, or — for **payment corrections** only —
+  /// not a Shop Owner. **Balance adjustments** (`originalPaymentId == null`)
+  /// may be approved by any active user; `approveCorrections` is retained
+  /// but non-enforcing for adjustments (Story 5.6); no self-approval
+  /// restriction applies to adjustments.
   /// Throws [ArgumentError] when [idempotencyKey] or [correctionId] is blank.
   /// Throws [StateError] when the correction does not exist in the actor's
-  /// shop, is not pending, has already been decided, was requested by the same
-  /// actor, or the approval would create an invalid balance/state.
+  /// shop, is not pending, has already been decided, was requested by the
+  /// same actor (payment corrections only), or the approval would create an
+  /// invalid balance/state. Active + tenant + eligibility are re-read and
+  /// re-validated inside the transaction; concurrent change rolls back; no
+  /// double-approve; no double-post. Payment corrections remain Shop
+  /// Owner-approved with no self-approval.
   Future<CreditCorrection> approveCorrection({
     required AppUser actor,
     required String idempotencyKey,
     required String correctionId,
     required DateTime reviewedAt,
   }) async {
-    // --- Authorization: Shop Owner only (AD-6 / FR-6) ---
-    AuthorizationGuard.checkOwnerAdministrativeAction(
-      isActive: actor.isActive,
-      actorRole: actor.role,
-      actionDescription: 'approve a correction request',
-    );
+    // --- Authorization: active + tenant checked; owner split for payment
+    //     corrections is applied inside the transaction on re-read data. ---
+    if (!actor.isActive) {
+      throw const PermissionDeniedException(
+        'Access denied: User account is deactivated.',
+      );
+    }
 
     // --- Input validation ---
     final key = idempotencyKey.trim();
@@ -607,6 +699,14 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
       );
     }
 
+    // --- Authorization before any replay/idempotent re-resolution:
+    //     re-read actor + correction; payment corrections stay owner-only. ---
+    await _preAuthorizeReview(
+      actor: actor,
+      correctionId: correctionId,
+      actionDescription: 'approve',
+    );
+
     // --- Idempotency fast path ---
     final claimed = await _findIdempotencyClaim(actor.shopId, key);
     if (claimed != null) {
@@ -621,6 +721,10 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     var duplicated = false;
 
     await attachedDatabase.transaction(() async {
+      // --- Re-read + re-validate the actor inside the transaction:
+      //     active + tenant checked. ---
+      final reviewer = await _reReadActiveActor(actor.shopId, actor.id);
+
       // --- The correction must exist in the actor's own shop and be pending ---
       final correction = await (select(creditCorrections)
             ..where((c) =>
@@ -645,13 +749,27 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         );
       }
 
-      // --- Separation of duties: requester cannot approve own correction ---
-      if (correction.requestedByUserId == actor.id) {
-        throw StateError(
-          'Cannot approve correction: the requester cannot approve their own '
-          'correction request (correction ID "$correctionId").',
+      // --- Tenant check inside the transaction ---
+      if (correction.shopId != actor.shopId) {
+        throw const PermissionDeniedException(
+          'Access denied: correction belongs to another tenant.',
         );
       }
+
+      // --- Authorization split (Story 5.6):
+      //     balance adjustment (originalPaymentId == null) -> any active
+      //       user; no self-approval restriction; `approveCorrections`
+      //       non-enforcing;
+      //     payment correction (originalPaymentId != null) -> Shop Owner
+      //       only; requester cannot approve own payment correction. ---
+      final isAdjustmentProposal = correction.originalPaymentId == null;
+      _authorizeReviewer(
+        reviewer: reviewer,
+        isPaymentCorrection: !isAdjustmentProposal,
+        requestedByUserId: correction.requestedByUserId,
+        correctionId: correctionId,
+        actionDescription: 'approve',
+      );
 
       // --- Idempotency guard row ---
       final guard = await into(syncQueue).insertReturningOrNull(
@@ -663,7 +781,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: approveCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 7,
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'approve',
             'actorId': actor.id,
@@ -695,15 +813,21 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         );
       }
 
+      // --- Tenant check inside the transaction (must precede eligibility). ---
+      if (credit.shopId != actor.shopId) {
+        throw const PermissionDeniedException(
+          'Access denied: credit belongs to another tenant.',
+        );
+      }
+
       // --- Re-validate eligibility at approval time (adjustments only —
       //     payment corrections stay possible): a pending proposal on
       //     a credit that was settled/cancelled/paid in the meantime must
-      //     not commit. The owner can still reject the stale proposal. ---
-      if (correction.originalPaymentId == null) {
+      //     not commit. The reviewer can still reject the stale proposal. ---
+      if (isAdjustmentProposal) {
         _checkAdjustmentEligibility(credit);
       }
 
-      final isAdjustmentProposal = correction.originalPaymentId == null;
       final adjustmentDelta = correction.direction == directionCredit
           ? -correction.correctionAmountCents
           : correction.correctionAmountCents;
@@ -713,6 +837,14 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           'Cannot approve adjustment: the credit-direction amount of '
           '${correction.correctionAmountCents} minor units exceeds the '
           'outstanding balance of credit ID "${correction.creditId}".',
+        );
+      }
+      // --- No no-op adjustment inside the transaction; no concurrent change. ---
+      if (isAdjustmentProposal && newBalanceCents == credit.balanceCents) {
+        throw StateError(
+          'Cannot approve adjustment: the adjustment would not change the '
+          'balance (no-op) for credit ID "${correction.creditId}" '
+          '(current balance: ${credit.balanceCents}).',
         );
       }
 
@@ -817,7 +949,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: approveCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 7,
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'approve',
             'actorId': actor.id,
@@ -852,29 +984,36 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     return approved;
   }
 
-  /// Rejects a pending correction request (Shop Owner only).
+  /// Rejects a pending correction request.
   ///
   /// Steps:
-  /// 1. Authorization: actor must be an active Shop Owner.
+  /// 1. Authorization: actor must be active; active + tenant re-checked inside
+  ///    the transaction. **Balance adjustments** (`originalPaymentId == null`)
+  ///    may be rejected by any active user (no self restriction);
+  ///    **payment corrections** (`originalPaymentId != null`) are Shop
+  ///    Owner-only with no self-rejection.
   /// 2. Eligibility: the correction must exist in the actor's shop, belong to
   ///    a credit in that shop, and be in `pending_approval` status.
   /// 3. Atomic transaction:
   ///    a. Insert idempotency guard row in `sync_queue`.
   ///    b. Conditionally transition the correction to `rejected`, recording the
-  ///       mandatory rejection reason, reviewer and decision timestamp.
+  ///       mandatory non-empty trimmed rejection reason, reviewer and decision
+  ///       timestamp.
   ///    c. Lift the correction lock on the credit. The credit balance is NOT
   ///       altered.
-  ///    d. Insert the local audit/sync queue entry.
+  ///    d. Insert the append-only Category 7 audit/sync queue entry.
   ///
   /// Returns the rejected [CreditCorrection].
   ///
-  /// Throws [PermissionDeniedException] when the actor is not an active
+  /// Throws [PermissionDeniedException] when the actor is deactivated, not a
+  /// member of the actor's tenant, or — for payment corrections only — not a
   /// Shop Owner.
   /// Throws [ArgumentError] when [idempotencyKey], [correctionId] or
   /// [rejectionReason] is blank.
   /// Throws [StateError] when the correction does not exist in the actor's
-  /// shop, is not pending, has already been decided, or was requested by the
-  /// same actor.
+  /// shop, is not pending, has already been decided, was requested by the
+  /// same actor (payment corrections only), or a concurrent writer decided it
+  /// first. No double-reject; concurrent change rolls back atomically.
   Future<CreditCorrection> rejectCorrection({
     required AppUser actor,
     required String idempotencyKey,
@@ -882,12 +1021,13 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     required String rejectionReason,
     required DateTime reviewedAt,
   }) async {
-    // --- Authorization: Shop Owner only (AD-6 / FR-6) ---
-    AuthorizationGuard.checkOwnerAdministrativeAction(
-      isActive: actor.isActive,
-      actorRole: actor.role,
-      actionDescription: 'reject a correction request',
-    );
+    // --- Authorization: active + tenant checked; owner split for payment
+    //     corrections is applied inside the transaction on re-read data. ---
+    if (!actor.isActive) {
+      throw const PermissionDeniedException(
+        'Access denied: User account is deactivated.',
+      );
+    }
 
     // --- Input validation ---
     final key = idempotencyKey.trim();
@@ -914,6 +1054,13 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
       );
     }
 
+    // --- Authorization before any replay/idempotent re-resolution. ---
+    await _preAuthorizeReview(
+      actor: actor,
+      correctionId: correctionId,
+      actionDescription: 'reject',
+    );
+
     // --- Idempotency fast path ---
     final claimed = await _findIdempotencyClaim(actor.shopId, key);
     if (claimed != null) {
@@ -928,6 +1075,10 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     var duplicated = false;
 
     await attachedDatabase.transaction(() async {
+      // --- Re-read + re-validate the actor inside the transaction:
+      //     active + tenant checked. ---
+      final reviewer = await _reReadActiveActor(actor.shopId, actor.id);
+
       // --- The correction must exist in the actor's own shop and be pending ---
       final correction = await (select(creditCorrections)
             ..where((c) =>
@@ -952,13 +1103,24 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
         );
       }
 
-      // --- Separation of duties: requester cannot reject own correction ---
-      if (correction.requestedByUserId == actor.id) {
-        throw StateError(
-          'Cannot reject correction: the requester cannot reject their own '
-          'correction request (correction ID "$correctionId").',
+      // --- Tenant check inside the transaction ---
+      if (correction.shopId != actor.shopId) {
+        throw const PermissionDeniedException(
+          'Access denied: correction belongs to another tenant.',
         );
       }
+
+      // --- Authorization split (Story 5.6): adjustment -> any active user
+      //     (no self restriction); payment correction -> Shop Owner + no
+      //     self-rejection. ---
+      final isAdjustmentProposal = correction.originalPaymentId == null;
+      _authorizeReviewer(
+        reviewer: reviewer,
+        isPaymentCorrection: !isAdjustmentProposal,
+        requestedByUserId: correction.requestedByUserId,
+        correctionId: correctionId,
+        actionDescription: 'reject',
+      );
 
       // --- Idempotency guard row ---
       final guard = await into(syncQueue).insertReturningOrNull(
@@ -970,7 +1132,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: rejectCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 7,
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'reject',
             'actorId': actor.id,
@@ -1042,7 +1204,7 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
           entityId: correctionId,
           actionType: rejectCorrectionActionType,
           payloadJson: jsonEncode({
-            'auditCategory': 7,
+            'auditCategory': isAdjustmentProposal ? 7 : 6,
             'auditEvent': correctionAuditEvent,
             'action': 'reject',
             'actorId': actor.id,
@@ -1526,6 +1688,113 @@ class CorrectionDao extends DatabaseAccessor<AppDatabase>
     }
 
     return correction;
+  }
+
+  /// Re-reads the actor from `app_users` inside a transaction and verifies the
+  /// account is still active and belongs to [shopId] (tenant). Returns the
+  /// freshly-read [AppUser]; throws [PermissionDeniedException] otherwise.
+  Future<AppUser> _reReadActiveActor(String shopId, String userId) async {
+    final entry = await (select(appUsers)
+          ..where((u) => u.shopId.equals(shopId) & u.id.equals(userId)))
+        .getSingleOrNull();
+    if (entry == null) {
+      throw const PermissionDeniedException(
+        'Access denied: user account not found in this tenant.',
+      );
+    }
+    if (entry.shopId != shopId) {
+      throw const PermissionDeniedException(
+        'Access denied: user belongs to another tenant.',
+      );
+    }
+    if (!entry.isActive) {
+      throw const PermissionDeniedException(
+        'Access denied: User account is deactivated.',
+      );
+    }
+    return AppUser(
+      id: entry.id,
+      shopId: entry.shopId,
+      username: entry.username,
+      email: entry.email,
+      phone: entry.phone,
+      fullName: entry.fullName,
+      role: AppRole.fromKey(entry.role),
+      isActive: entry.isActive,
+      sessionVersion: entry.sessionVersion,
+      customPermissions: AppUser.parsePermissions(entry.permissions),
+      passwordHash: entry.passwordHash,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    );
+  }
+
+  /// Pre-authorization before any replay/idempotent re-resolution: re-read
+  /// the actor (active + tenant) and the correction (tenant-scoped); reject
+  /// unknown corrections; apply the adjustment/payment-correction split.
+  Future<void> _preAuthorizeReview({
+    required AppUser actor,
+    required String correctionId,
+    required String actionDescription,
+  }) async {
+    final reviewer = await _reReadActiveActor(actor.shopId, actor.id);
+    final correction = await (select(creditCorrections)
+          ..where((c) =>
+              c.shopId.equals(actor.shopId) & c.id.equals(correctionId)))
+        .getSingleOrNull();
+    if (correction == null) {
+      throw StateError(
+        'Cannot $actionDescription correction: correction ID "$correctionId" '
+        'not found in shop "${actor.shopId}".',
+      );
+    }
+    final isAdjustmentProposal = correction.originalPaymentId == null;
+    _authorizeReviewer(
+      reviewer: reviewer,
+      isPaymentCorrection: !isAdjustmentProposal,
+      requestedByUserId: correction.requestedByUserId,
+      correctionId: correctionId,
+      actionDescription: actionDescription,
+    );
+  }
+
+  /// Authorization split for correction review (Story 5.6 + Story 5.5).
+  ///
+  /// Active was already verified by [_reReadActiveActor]; re-checked here.
+  /// **Balance adjustments** (`originalPaymentId == null`): any active user;
+  /// no self-approval/self-rejection restriction; `approveCorrections`
+  /// retained but non-enforcing. **Payment corrections**
+  /// (`originalPaymentId != null`): Shop Owner only; the requester cannot
+  /// [actionDescription] their own payment correction.
+  void _authorizeReviewer({
+    required AppUser reviewer,
+    required bool isPaymentCorrection,
+    required String requestedByUserId,
+    required String correctionId,
+    required String actionDescription,
+  }) {
+    if (!reviewer.isActive) {
+      throw const PermissionDeniedException(
+        'Access denied: User account is deactivated.',
+      );
+    }
+    if (isPaymentCorrection) {
+      // Payment corrections remain Shop Owner-approved (Story 5.5).
+      AuthorizationGuard.checkOwnerAdministrativeAction(
+        isActive: reviewer.isActive,
+        actorRole: reviewer.role,
+        actionDescription: '$actionDescription a payment correction',
+      );
+      // Separation of duties applies to payment corrections only.
+      if (requestedByUserId == reviewer.id) {
+        throw StateError(
+          'Cannot $actionDescription correction: the requester cannot '
+          '$actionDescription their own payment correction '
+          '(correction ID "$correctionId").',
+        );
+      }
+    }
+    // Adjustments: no owner-only; no self restriction; no permission gate.
   }
 
   /// Story 5.6 eligibility gate for correction/adjustment proposals.

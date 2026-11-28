@@ -292,14 +292,18 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('a non-owner cannot access the review screen',
+    testWidgets('a non-owner active user can access; payment corrections filtered out',
         (WidgetTester tester) async {
+      // Pending PAYMENT correction seeded; non-owner manager can open the
+      // screen but payment corrections are Shop Owner-only + filtered out.
+      await seedPendingCorrection(db);
       await openScreen(tester, db, actor: manager());
 
       expect(
         find.textContaining('You do not have permission to review corrections.'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('No pending correction requests.'), findsOneWidget);
     });
 
     testWidgets('cross-shop requests are never displayed',

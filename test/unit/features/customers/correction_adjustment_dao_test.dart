@@ -8,20 +8,22 @@ import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/data/local/connection/database_connection.dart';
 import 'package:credit_system/core/money/money.dart';
 import 'package:credit_system/core/permissions/app_permission.dart';
-import 'package:credit_system/core/permissions/authorization_guard.dart';
 import 'package:credit_system/features/auth/domain/models/app_user.dart';
 import 'package:credit_system/features/customers/data/daos/correction_dao.dart';
 import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:credit_system/features/customers/data/daos/payment_dao.dart';
 import 'package:credit_system/features/customers/domain/models/credit.dart';
 
-/// Story 5.6: Staff-Proposed, Owner-Approved Balance Adjustments (Partial
+/// Story 5.6: Staff-Proposed, Pending-Approval Balance Adjustments (Partial
 /// Forgiveness).
 ///
 /// Covers the full lifecycle against the in-memory database:
-/// proposal -> pending correction + credit lock -> owner approve/reject ->
-/// immutable ledger entry -> lock lift -> settle the remainder. A staff actor
-/// may never approve; an adjustment exceeding the balance is refused.
+/// proposal -> `pending_approval` + correction-pending lock -> any active
+/// user approve/reject -> immutable `adjustment_debit`/`adjustment_credit`
+/// -> atomic balance + lock lift -> settle the remainder. Any active user
+/// may approve/reject adjustments; no self-approval restriction; no
+/// double-approve; concurrent change rolls back; an adjustment exceeding
+/// the balance is refused.
 const String shopId = 'adjust-shop-1111-1111-1111-111111111101';
 const int customerId = 1;
 const String ownerId = 'adjust-owner-1111-1111-1111-111111111102';
@@ -171,7 +173,7 @@ void main() {
     await db.close();
   });
 
-  test('a staff actor cannot approve the proposal', () async {
+  test('a staff actor can approve the proposal (any active user; no owner-only)', () async {
     final db = await seedCredit();
     final now = DateTime.now().toUtc();
     final dao = CorrectionDao(db);
@@ -187,15 +189,20 @@ void main() {
       direction: CorrectionDao.directionCredit,
     );
 
-    await expectLater(
-      dao.approveCorrection(
-        actor: managerActor(),
-        idempotencyKey: const Uuid().v4(),
-        correctionId: correction.id,
-        reviewedAt: now,
-      ),
-      throwsA(isA<PermissionDeniedException>()),
+    // Any active user may approve an adjustment; no `approveCorrections`
+    // gate; no self-approval restriction for adjustments.
+    final approved = await dao.approveCorrection(
+      actor: managerActor(),
+      idempotencyKey: const Uuid().v4(),
+      correctionId: correction.id,
+      reviewedAt: now,
     );
+    expect(approved.isApproved, isTrue);
+    expect(approved.reviewedByUserId, managerId);
+
+    final credit = await CreditDao(db).getCreditById(shopId, creditId);
+    expect(credit!.balanceCents, 200000);
+    expect(credit.correctionPending, isFalse);
 
     await db.close();
   });
@@ -270,6 +277,47 @@ void main() {
       expect(rejected.isRejected, isTrue);
       expect(rejected.rejectionReason, 'Customer can pay in full next month.');
       expect(rejected.resultingBalanceCents, isNull);
+
+      final credit = await CreditDao(db).getCreditById(shopId, creditId);
+      expect(credit!.balanceCents, 300000);
+      expect(credit.correctionPending, isFalse);
+
+      final ledger = await dao.getLedgerEntriesByCredit(shopId, creditId);
+      expect(ledger, isEmpty);
+
+      await db.close();
+    },
+  );
+
+  test(
+    'a non-owner can reject a pending adjustment without Shop Owner approval',
+    () async {
+      final db = await seedCredit();
+      final now = DateTime.now().toUtc();
+      final dao = CorrectionDao(db);
+
+      // Owner proposes an adjustment; a manager (non-owner) rejects it.
+      final correction = await dao.requestCorrection(
+        actor: ownerActor(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        originalPaymentId: null,
+        amount: Money.fromCents(50000),
+        reason: 'Customer can pay in full next month.',
+        requestedAt: now,
+        direction: CorrectionDao.directionCredit,
+      );
+
+      final rejected = await dao.rejectCorrection(
+        actor: managerActor(),
+        idempotencyKey: const Uuid().v4(),
+        correctionId: correction.id,
+        rejectionReason: 'Customer can pay in full next month.',
+        reviewedAt: DateTime.now().toUtc(),
+      );
+
+      expect(rejected.isRejected, isTrue);
+      expect(rejected.rejectionReason, 'Customer can pay in full next month.');
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
       expect(credit!.balanceCents, 300000);
@@ -711,13 +759,13 @@ void main() {
     },
   );
 
-  test('settlement-forgiveness end to end: propose forgiveness, settle while pending', () async {
+  test('settlement-forgiveness end to end: payment blocked while pending, settle after approval', () async {
     final db = await seedCredit();
     final now = DateTime.now().toUtc();
     final dao = CorrectionDao(db);
 
     // 1. Staff propose forgiveness of 100000 from a 300000 balance.
-    await dao.requestCorrection(
+    final correction = await dao.requestCorrection(
       actor: managerActor(),
       idempotencyKey: const Uuid().v4(),
       creditId: creditId,
@@ -728,12 +776,32 @@ void main() {
       direction: CorrectionDao.directionCredit,
     );
 
-    // 2. Settlement is permitted while the proposal is pending.
+    // 2. Correction-pending lock blocks payments strictly on this credit.
+    await expectLater(
+      PaymentDao(db).recordPayment(
+        actor: managerActor(),
+        idempotencyKey: const Uuid().v4(),
+        creditId: creditId,
+        amount: Money.fromCents(300000),
+        recordedAt: now,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    // 3. Any active user approves; lock lifts; balance reduced atomically.
+    await dao.approveCorrection(
+      actor: managerActor(),
+      idempotencyKey: const Uuid().v4(),
+      correctionId: correction.id,
+      reviewedAt: now,
+    );
+
+    // 4. Settle the remainder (200000) via the normal payment path.
     final receipt = await PaymentDao(db).recordPayment(
       actor: managerActor(),
       idempotencyKey: const Uuid().v4(),
       creditId: creditId,
-      amount: Money.fromCents(300000),
+      amount: Money.fromCents(200000),
       recordedAt: now,
     );
     expect(receipt.isFullSettlement, isTrue);

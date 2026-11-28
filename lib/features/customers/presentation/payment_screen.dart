@@ -108,11 +108,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  /// Whether the actor may review (approve/reject) corrections.
+  /// Whether the actor may open the correction review queue.
   ///
-  /// Only active Shop Owners may approve or reject correction requests.
-  bool get _canReviewCorrections =>
-      widget.currentUser.isActive && widget.currentUser.role.isOwner;
+  /// Any active user may review adjustments; payment corrections remain
+  /// Shop Owner-only inside [CorrectionReviewScreen] and the DAO.
+  bool get _canReviewCorrections => widget.currentUser.isActive;
 
   /// Whether the actor may adjust credit balances.
   ///
@@ -219,12 +219,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  /// Opens the immediate balance-adjustment flow for the current credit
+  /// Opens the canonical **Propose adjustment** flow for the current credit
   /// (partial forgiveness requested because the customer cannot pay in full).
-  /// On submission the ledger entry and new balance are committed together;
-  /// the payment screen reloads so the updated balance is shown.
+  /// The adjustment is applied immediately; the payment screen reloads so the
+  /// new balance shows.
   Future<void> _openAdjustmentProposal() async {
-    final proposed = await Navigator.of(context).push<bool>(
+    final applied = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => AdjustmentProposalScreen(
           shopId: widget.shopId,
@@ -237,10 +237,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     if (!mounted) return;
 
-    if (proposed == true) {
+    if (applied == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Adjustment applied. The credit balance was updated.'),
+          content: Text(
+            'Adjustment applied immediately. The credit balance has been '
+            'updated in the ledger.',
+          ),
           duration: Duration(seconds: 4),
         ),
       );
@@ -455,7 +458,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     key: const Key('request_adjustment_button'),
                     onPressed: _openAdjustmentProposal,
                     icon: const Icon(Icons.payments_outlined),
-                    label: const Text('Settle'),
+                    label: const Text('Propose adjustment'),
                   ),
                 ),
               ],

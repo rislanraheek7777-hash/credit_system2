@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
 import 'package:credit_system/core/data/local/tables/collateral_photo_exceptions_table.dart';
+import 'package:credit_system/core/data/local/tables/sync_queue_table.dart';
 import 'package:credit_system/features/collateral/domain/models/collateral_photo_exception.dart';
 
 part 'collateral_photo_exception_dao.g.dart';
@@ -12,7 +15,7 @@ part 'collateral_photo_exception_dao.g.dart';
 /// its owning shop.
 ///
 /// Binds: PRD FR-15; AD-1 (tenant isolation); AD-4 (clean architecture).
-@DriftAccessor(tables: [CollateralPhotoExceptions])
+@DriftAccessor(tables: [CollateralPhotoExceptions, SyncQueue])
 class CollateralPhotoExceptionDao extends DatabaseAccessor<AppDatabase>
     with _$CollateralPhotoExceptionDaoMixin {
   CollateralPhotoExceptionDao(super.db);
@@ -185,6 +188,48 @@ class CollateralPhotoExceptionDao extends DatabaseAccessor<AppDatabase>
         'Cannot consume photo exception "$exceptionId": it is no longer in approved state or has already been consumed.',
       );
     }
+  }
+
+  /// Emits a Category 3 audit/sync queue entry for a collateral photo exception
+  /// event (request, approve, or reject).
+  ///
+  /// Binds: PRD FR-31 (Category 3: Collateral photo exception request/approval).
+  Future<void> emitExceptionAuditEvent({
+    required String shopId,
+    required String exceptionId,
+    required String collateralItemId,
+    required String action,
+    required String actorId,
+    String? reason,
+    String? reviewNotes,
+    DateTime? reviewedAt,
+  }) async {
+    final now = DateTime.now().toUtc();
+    await into(syncQueue).insert(
+      SyncQueueCompanion.insert(
+        id: const Uuid().v4(),
+        shopId: shopId,
+        idempotencyKey: const Uuid().v4(),
+        entityType: 'collateral_photo_exception',
+        entityId: exceptionId,
+        actionType: 'collateral_photo_exception_$action',
+        payloadJson: jsonEncode({
+          'auditCategory': 3,
+          'auditEvent': 'collateral_photo_exception',
+          'action': action,
+          'actorId': actorId,
+          'exceptionId': exceptionId,
+          'collateralItemId': collateralItemId,
+          'reason': reason,
+          'reviewNotes': reviewNotes,
+          'reviewedAt': reviewedAt?.toIso8601String(),
+          'timestamp': now.toIso8601String(),
+          'shopId': shopId,
+        }),
+        createdAt: now,
+        updatedAt: Value(now),
+      ),
+    );
   }
 }
 

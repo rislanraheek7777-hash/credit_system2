@@ -10,9 +10,14 @@ import 'package:credit_system/features/customers/data/daos/credit_dao.dart';
 import 'package:uuid/uuid.dart';
 
 /// Screen for reviewing and deciding on pending correction requests.
-/// Only an active Shop Owner may approve or reject pending
-/// corrections. The DAO re-validates that the actor is active on every
-/// decision, so hiding the UI is not the only access control.
+///
+/// Any active user may approve or reject pending **balance adjustments**
+/// (`originalPaymentId == null`); `approveCorrections` is retained but
+/// non-enforcing for adjustments in v1. **Payment corrections**
+/// (`originalPaymentId != null`) remain Shop Owner-only. The DAO re-reads
+/// and re-validates active + tenant + authorization inside the transaction
+/// on every decision, so hiding the UI is not the only access control.
+/// Filtered pending list; stable retry keys; no double-approve.
 class CorrectionReviewScreen extends StatefulWidget {
   /// The active shop tenant UUID. Derived from the authenticated session,
   /// never trusted from UI input.
@@ -47,12 +52,26 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
   String? _error;
   String? _successMessage;
 
-  /// Whether the actor may review and decide on pending correction requests.
+  /// Whether the actor may review at all: any active user.
+  bool get _canReviewAny => widget.currentUser.isActive;
+
+  /// Whether the actor may review and decide on [correction].
   ///
-  /// Only active Shop Owners may approve or reject correction requests. The DAO
-  /// re-validates owner authorization on every decision.
-  bool get _canReviewCorrections =>
-      widget.currentUser.isActive && widget.currentUser.role.isOwner;
+  /// Any active user may approve/reject **adjustments**
+  /// (`originalPaymentId == null`); no `approveCorrections` gate; no
+  /// self-approval restriction for adjustments. **Payment corrections**
+  /// (`originalPaymentId != null`) are Shop Owner-only. The DAO re-validates
+  /// active + tenant + authorization on every decision.
+  bool _canReviewCorrection(CreditCorrection correction) {
+    if (!widget.currentUser.isActive) return false;
+    if (correction.originalPaymentId == null) return true; // adjustment: any active user
+    return widget.currentUser.role.isOwner; // payment correction: Shop Owner only
+  }
+
+  /// Stable retry key per correction + action (reused across retry; reset on
+  /// success). No duplicate; no double-approve/reject.
+  final Map<String, String> _approvalKeys = <String, String>{};
+  final Map<String, String> _rejectionKeys = <String, String>{};
 
   @override
   void initState() {
@@ -64,9 +83,11 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
   }
 
   /// Loads pending correction requests for the shop, strictly shop-scoped so
-  /// another shop's requests are never exposed.
+  /// another shop's requests are never exposed. The list is filtered to
+  /// requests this actor may review (`_canReviewCorrection`): adjustments
+  /// for any active user; payment corrections for Shop Owners.
   Future<void> _load() async {
-    if (!_canReviewCorrections) {
+    if (!_canReviewAny) {
       setState(() {
         _isLoading = false;
         _error = 'You do not have permission to review corrections.';
@@ -82,8 +103,10 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
         widget.shopId,
         CreditCorrectionStatus.pendingApproval.value,
       );
+      // Filtered pending: only show requests this actor may review.
+      final visible = pending.where(_canReviewCorrection).toList();
       final paymentsMap = <String, PaymentEntry?>{};
-      for (final c in pending) {
+      for (final c in visible) {
         if (c.originalPaymentId != null) {
           final payment = await (_db.select(_db.payments)
                 ..where((p) => p.shopId.equals(widget.shopId))
@@ -94,7 +117,7 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _pending = pending;
+        _pending = visible;
         _payments = paymentsMap;
         _isLoading = false;
       });
@@ -279,6 +302,11 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
   }
 
   Future<void> _approveCorrection(CreditCorrection correction) async {
+    // Stable retry key reused across retry; reset on success; no double-approve.
+    final idempotencyKey = _approvalKeys.putIfAbsent(
+      correction.id,
+      () => const Uuid().v4(),
+    );
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -287,16 +315,19 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
     try {
       await _correctionDao.approveCorrection(
         actor: widget.currentUser,
-        idempotencyKey: const Uuid().v4(),
+        idempotencyKey: idempotencyKey,
         correctionId: correction.id,
         reviewedAt: DateTime.now().toUtc(),
       );
+      _approvalKeys.remove(correction.id);
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _successMessage = correction.originalPaymentId == null
-            ? 'Adjustment approved. Ledger entry posted and lock lifted.'
-            : 'Correction approved. Compensating debit posted and lock lifted.';
+            ? 'Adjustment approved. Immutable adjustment posted and '
+                'Correction-pending lock lifted.'
+            : 'Correction approved. Compensating debit posted and '
+                'Correction-pending lock lifted.';
       });
       await _refresh();
     } on PermissionDeniedException catch (e) {
@@ -330,6 +361,11 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
     CreditCorrection correction,
     String rejectionReason,
   ) async {
+    // Stable retry key reused across retry; reset on success; no double-reject.
+    final idempotencyKey = _rejectionKeys.putIfAbsent(
+      correction.id,
+      () => const Uuid().v4(),
+    );
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -338,17 +374,20 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
     try {
       await _correctionDao.rejectCorrection(
         actor: widget.currentUser,
-        idempotencyKey: const Uuid().v4(),
+        idempotencyKey: idempotencyKey,
         correctionId: correction.id,
         rejectionReason: rejectionReason,
         reviewedAt: DateTime.now().toUtc(),
       );
+      _rejectionKeys.remove(correction.id);
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _successMessage = correction.originalPaymentId == null
-            ? 'Adjustment rejected. Balance unchanged and lock lifted.'
-            : 'Correction rejected. Balance unchanged and lock lifted.';
+            ? 'Adjustment rejected. Balance unchanged and '
+                'Correction-pending lock lifted.'
+            : 'Correction rejected. Balance unchanged and '
+                'Correction-pending lock lifted.';
       });
       await _refresh();
     } on PermissionDeniedException catch (e) {
@@ -479,7 +518,11 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              Text(
+                _error!,
+                key: const Key('review_error_display'),
+                style: const TextStyle(color: Colors.red),
+              ),
               const SizedBox(height: 16),
               ElevatedButton(onPressed: _load, child: const Text('Retry')),
             ],
@@ -488,7 +531,7 @@ class _CorrectionReviewScreenState extends State<CorrectionReviewScreen> {
       );
     }
 
-    final canSubmit = _canReviewCorrections && !_isSubmitting;
+    final canSubmit = _canReviewAny && !_isSubmitting;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Review Corrections')),

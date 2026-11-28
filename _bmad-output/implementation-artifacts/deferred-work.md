@@ -286,3 +286,9 @@
 - source_spec: `spec-customer-soft-delete-settled-credits.md`
   summary: A soft-deleted customer whose settled credit still has collateral in custody or open follow-ups disappears from search/pickers, potentially stranding physical custody work.
   evidence: maybe-false — no navigation path from customer search to `CollateralCustodyReturnScreen` was found in `lib/`, so current reachability is unproven. If true it would be medium/high; settle by tracing collateral-return and follow-up entry points in a future review, then decide whether custody should block delete or remain reachable by credit ID.
+
+## Deferred from: code review (2026-11-27) — spec-5-6-staff-proposed-pending-approval-balance-adjustments-partial-forgiveness.md
+
+- source_spec: `spec-5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness.md`
+  summary: Stale owner-approval spec contradicts new any-user-approval workflow for Story 5.6 Propose adjustment.
+  evidence: Pre-existing contradiction (superseded by new spec-5-6-staff-proposed-pending-approval-...md); fix edits a spec file, deferred per code review triage.

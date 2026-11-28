@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Propose adjustment — key screen</title>
+  <style>
+    /*
+      Governed by EXPERIENCE.md:
+      - Propose Adjustment Screen
+      - Component Patterns → Propose adjustment
+      - State Patterns → Propose adjustment states
+      - Key Flows → 5b Partial forgiveness at settlement / Propose adjustment
+      Governed by DESIGN.md:
+      - adjustment-summary, balance-preview, validation-message, blocked-message, sticky-action-bar
+      - colors.surface-base #F5F7FA, colors.surface-raised #FFFFFF, colors.surface-sunken #EEF1F5
+      - colors.ink-primary #1A2332, colors.ink-secondary #5B6573, colors.accent #1565C0
+      - colors.danger #C62828, colors.danger-soft #FFEBEE, colors.warning #EF6C00, colors.warning-soft #FFF3E0
+      - spacing 4/8/12/16/20/24/32; rounded.md 12px; rounded.lg 16px; typography.mono JetBrains Mono/Roboto Mono
+    */
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #F5F7FA; color: #1A2332; font-family: Inter, Roboto, system-ui, sans-serif; }
+    .phone { max-width: 430px; min-height: 100vh; margin: 0 auto; background: #F5F7FA; border: 1px solid #D9DEE5; }
+    .appbar { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #1565C0; color: #FFFFFF; font-weight: 600; }
+    .content { padding: 16px 16px 96px; }
+    .card { background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    .label { font-size: 12px; color: #5B6573; margin-bottom: 4px; }
+    .balance { font-family: 'JetBrains Mono', 'Roboto Mono', monospace; font-size: 24px; font-weight: 700; }
+    .pill { display: inline-block; border-radius: 9999px; padding: 4px 12px; font-size: 12px; font-weight: 600; background: #E1F5FE; color: #0277BD; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #D9DEE5; }
+    .row:first-child { border-top: 0; padding-top: 0; }
+    .segment { display: flex; border: 1px solid #D9DEE5; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+    .segment button { flex: 1; min-height: 44px; border: 0; background: #FFFFFF; color: #1A2332; font-weight: 600; }
+    .segment button.active { background: #E3ECF7; color: #1565C0; }
+    .direction { border: 1px solid #D9DEE5; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .direction.selected { border-color: #1565C0; background: #E3ECF7; }
+    .direction strong { display: block; }
+    .direction span { color: #5B6573; font-size: 12px; }
+    .field { margin-bottom: 16px; }
+    input, textarea { width: 100%; min-height: 48px; border: 1px solid #B0B8C4; border-radius: 12px; padding: 12px; font: inherit; background: #FFFFFF; color: #1A2332; }
+    textarea { min-height: 96px; }
+    .prefix { color: #5B6573; font-family: 'JetBrains Mono', 'Roboto Mono', monospace; }
+    .preview { background: #EEF1F5; border: 1px solid #D9DEE5; border-radius: 12px; padding: 16px; margin: 16px 0; }
+    .preview strong { font-family: 'JetBrains Mono', 'Roboto Mono', monospace; }
+    .error { background: #FFEBEE; color: #C62828; border-radius: 12px; padding: 8px 12px; font-size: 12px; margin-top: 8px; }
+    .blocked { background: #FFF3E0; color: #EF6C00; border-radius: 12px; padding: 8px 12px; font-size: 12px; margin-top: 8px; }
+    .sticky { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(430px, 100%); background: #FFFFFF; border-top: 1px solid #D9DEE5; padding: 12px 16px; }
+    .primary { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #1565C0; color: #FFFFFF; font-weight: 600; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="Propose adjustment">
+    <header class="appbar">← Propose adjustment</header>
+    <section class="content">
+      <div class="card adjustment-summary">
+        <div class="label">Credit reference</div>
+        <div>LN-1042 · Kasun Perera</div>
+        <div class="label" style="margin-top:12px">Outstanding balance</div>
+        <div class="balance">LKR 25,000.00</div>
+        <div style="margin-top:12px"><span class="pill">ACTIVE</span></div>
+        <div class="label" style="margin-top:12px">Eligible · no pending correction</div>
+      </div>
+
+      <div class="segment" role="tablist" aria-label="Adjustment input mode">
+        <button class="active" type="button">Amount + direction</button>
+        <button type="button">New effective balance</button>
+      </div>
+
+      <div class="direction selected" role="radio" aria-checked="true">
+        <strong>Reduce balance</strong>
+        <span>Partial forgiveness · cannot exceed LKR 25,000.00 · cannot go below LKR 0.00</span>
+      </div>
+      <div class="direction" role="radio" aria-checked="false">
+        <strong>Increase balance</strong>
+        <span>Undercharge or correction upward · positive amount</span>
+      </div>
+
+      <div class="field">
+        <div class="label">Amount</div>
+        <input value="1,500.00" inputmode="decimal" aria-label="Amount in LKR">
+        <div class="label" style="margin-top:4px">LKR · e.g. 1,500.00 · Max LKR 25,000.00</div>
+      </div>
+
+      <div class="preview balance-preview" aria-label="Balance preview">
+        <div class="row"><span>Current balance</span><strong>LKR 25,000.00</strong></div>
+        <div class="row"><span>Reduce balance</span><strong>− LKR 1,500.00</strong></div>
+        <div class="row"><span>Balance after approval</span><strong>LKR 23,500.00</strong></div>
+      </div>
+
+      <div class="field">
+        <div class="label">Reason (required for audit)</div>
+        <textarea aria-label="Reason required for audit">Customer negotiated partial forgiveness at settlement; manager agreed; receipt note attached.</textarea>
+        <div class="label" style="margin-top:4px">Why? Include who agreed and evidence.</div>
+      </div>
+
+      <div class="blocked" role="status">Payments are blocked on this credit while pending approval. Any active user can approve/reject.</div>
+    </section>
+
+    <div class="sticky sticky-action-bar">
+      <button class="primary" type="button">Submit for approval</button>
+    </div>
+  </main>
+</body>
+</html>

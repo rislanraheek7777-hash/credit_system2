@@ -6,7 +6,7 @@ sources:
   - {planning_artifacts}/prds/prd-credit_system-2026-10-13/prd.md
   - {planning_artifacts}/briefs/brief-credit_system-2026-10-13/brief.md
   - {planning_artifacts}/briefs/brief-credit_system-2026-10-13/addendum.md
-updated: 2026-11-17
+updated: 2026-11-27
 colors:
   surface-base: '#F5F7FA'
   surface-raised: '#FFFFFF'
@@ -131,6 +131,30 @@ components:
   app-bar:
     backgroundColor: '{colors.accent}'
     textColor: '{colors.ink-on-accent}'
+  adjustment-summary:
+    backgroundColor: '{colors.surface-raised}'
+    borderColor: '{colors.border-hairline}'
+    borderRadius: '{rounded.lg}'
+    padding: '{spacing.4}'
+  balance-preview:
+    backgroundColor: '{colors.surface-sunken}'
+    borderColor: '{colors.border-hairline}'
+    borderRadius: '{rounded.md}'
+    padding: '{spacing.4}'
+  validation-message:
+    backgroundColor: '{colors.danger-soft}'
+    textColor: '{colors.danger}'
+    borderRadius: '{rounded.md}'
+    padding: '{spacing.2} {spacing.3}'
+  blocked-message:
+    backgroundColor: '{colors.warning-soft}'
+    textColor: '{colors.warning}'
+    borderRadius: '{rounded.md}'
+    padding: '{spacing.2} {spacing.3}'
+  sticky-action-bar:
+    backgroundColor: '{colors.surface-raised}'
+    borderColor: '{colors.border-hairline}'
+    padding: '{spacing.3} {spacing.4}'
 ---
 
 # Credit System — Design Spine
@@ -165,6 +189,12 @@ Rounded corners: 4px (xs) for chips/badges, 12px (md) for inputs/buttons, 16px (
 - **Photo capture**: preview thumbnail, retake/re-upload, mandatory indicator.
 - **Balance hero** (credit details): outstanding amount in mono 32/40px, paid-progress bar (accent on sunken track) vs principal, due-date pill (warning when ≤14 days or overdue). Paid/principal/disbursed meta in mono below.
 - **Item receipt card**: 56–64px photo thumbnail, category · description · weight/condition, mono estimated value, custody pill (In Custody / Returned / Exception-Held).
+- **Propose adjustment** (`adjustment-summary`, `balance-preview`, `validation-message`, `blocked-message`, `sticky-action-bar`): single-column counter form; concise factual microcopy; current balance in mono; live balance-after-approval preview; inline validation with exact rule + value; mandatory audit reason; sticky full-width submit on small screens; touch targets ≥44px; paired text + icon/color; no color-only status.
+  - **adjustment-summary**: `{colors.surface-raised}`, hairline border, `{rounded.lg}`, `{spacing.4}` padding; current balance in `{typography.mono}`; status pill; eligibility text.
+  - **balance-preview**: `{colors.surface-sunken}`, hairline border, `{rounded.md}`, `{spacing.4}` padding; rows current balance → adjustment → balance after approval; derived delta in `{typography.body-strong}` + `{typography.mono}`.
+  - **validation-message**: `{colors.danger-soft}` fill + `{colors.danger}` text + icon; inline under field; specific rule + current value.
+  - **blocked-message**: `{colors.warning-soft}` fill + `{colors.warning}` text + icon; reason submit is disabled; non-blocking until resolved.
+  - **sticky-action-bar**: `{colors.surface-raised}`, hairline top border, `{spacing.3} {spacing.4}` padding; full-width primary submit; safe-area aware on mobile; remains reachable while scrolling.
 
 ## Do's and Don'ts
 - Do keep counter flows under ~1 minute; minimize clicks for returning customers.

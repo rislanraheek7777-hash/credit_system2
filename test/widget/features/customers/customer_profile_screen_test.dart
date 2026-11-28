@@ -1101,7 +1101,7 @@ void main() {
       return db;
     }
 
-    testWidgets('an eligible credit offers the Settle action to any active '
+    testWidgets('an eligible credit offers the Propose adjustment action to any active '
         'staff member', (WidgetTester tester) async {
       final db = await seedAdjustableCredit(tester);
 
@@ -1119,7 +1119,9 @@ void main() {
         find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
       );
       expect(button.onPressed, isNotNull);
-      expect(find.text('Settle'), findsWidgets);
+      // Profile cards offer "Propose adjustment"; "Settle in full" lives on
+      // the payment screen, not as a profile-card button text.
+      expect(find.text('Settle'), findsOneWidget);
 
       await db.close();
     });
@@ -1220,25 +1222,17 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await pumpUntil(
         tester,
-        () => find.textContaining('Adjustment applied').evaluate().isNotEmpty,
+        () => find.textContaining('Pending approval').evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
 
-      // The balance changed immediately and the card is not locked.
-      final button = tester.widget<OutlinedButton>(
-        find.byKey(CreditAdjustmentAction.buttonKey(adjustCreditId)),
-      );
-      expect(button.onPressed, isNotNull);
-      expect(
-        find.byKey(CreditAdjustmentAction.lockNoticeKey(adjustCreditId)),
-        findsNothing,
-      );
-
+      // Proposal recorded as pending_approval: lock active, no balance change.
+      expect(find.byKey(const Key('adjustment_pending_approval')), findsOneWidget);
       final credit = await (db.select(
         db.credits,
       )..where((c) => c.id.equals(adjustCreditId))).getSingle();
-      expect(credit.correctionPending, isFalse);
-      expect(credit.balanceCents, 200000);
+      expect(credit.correctionPending, isTrue);
+      expect(credit.balanceCents, 300000);
 
       await db.close();
     });

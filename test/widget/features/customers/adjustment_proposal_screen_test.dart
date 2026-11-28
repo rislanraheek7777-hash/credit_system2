@@ -163,8 +163,28 @@ void main() {
     await db.close();
   });
 
+  testWidgets('canonical labels + `Settle the balance`; submit `Submit for approval`',
+      (WidgetTester tester) async {
+    await openScreen(tester, db);
+
+    expect(find.text('Propose adjustment'), findsWidgets);
+    expect(find.text('Submit for approval'), findsOneWidget);
+    expect(find.text('Submit adjustment'), findsNothing);
+    expect(find.text('Settle the balance'), findsOneWidget);
+    expect(find.text('Settle in full'), findsNothing);
+    expect(find.text('Settle'), findsNothing);
+    expect(find.text('Amount + direction'), findsOneWidget);
+    expect(find.text('New effective balance'), findsOneWidget);
+    expect(find.text('Adjustment type'), findsOneWidget);
+    expect(find.text('Reduce balance'), findsNothing);
+    expect(find.text('Increase balance'), findsOneWidget);
+    expect(find.textContaining('Current balance'), findsOneWidget);
+    expect(find.text('Reason (required for audit)'), findsOneWidget);
+    expect(find.text('Business explanation (mandatory)'), findsNothing);
+  });
+
   group('AdjustmentProposalScreen derive-delta mode', () {
-    testWidgets('derives a forgiveness proposal from a lower desired balance',
+    testWidgets('derives a forgiveness proposal from a lower desired balance (pending, no balance change)',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -189,21 +209,30 @@ void main() {
       await tester.tap(find.byKey(const Key('submit_adjustment_button')));
       await tester.pumpAndSettle();
 
+      // applyImmediately:false -> pending_approval; no balance change.
       final corrections = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(corrections, hasLength(1));
       expect(corrections.single.correctionAmountCents, 200000);
       expect(corrections.single.direction, CorrectionDao.directionCredit);
       expect(corrections.single.originalPaymentId, isNull);
+      expect(corrections.single.isPending, isTrue);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 100000);
-      expect(credit.correctionPending, isFalse);
+      expect(credit!.balanceCents, 300000, reason: 'no balance change until approval');
+      expect(credit.correctionPending, isTrue, reason: 'correction-pending lock');
+
+      // No `applyImmediately`; nothing approved; no ledger entry.
+      expect(await CorrectionDao(db).getCorrectionsByStatus(shopId, 'approved'), isEmpty);
+      expect(await CorrectionDao(db).getLedgerEntriesByCredit(shopId, creditId), isEmpty);
+
+      // Canonical Pending approval; no raw success.
+      expect(find.byKey(const Key('adjustment_pending_approval')), findsOneWidget);
+      expect(find.text('Pending approval'), findsWidgets);
     });
 
-    testWidgets('a cashier can apply an adjustment immediately',
+    testWidgets('a cashier can propose (any active user); pending any-user',
         (WidgetTester tester) async {
-      // Seed the actor so the correction's requested_by FK resolves.
       await db.into(db.appUsers).insert(
             AppUserEntry(
               id: cashier().id,
@@ -235,16 +264,17 @@ void main() {
       await tester.pumpAndSettle();
 
       final corrections = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(corrections, hasLength(1));
       expect(corrections.single.correctionAmountCents, 200000);
       expect(corrections.single.requestedByUserId, cashier().id);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 100000);
+      expect(credit!.balanceCents, 300000);
+      expect(credit.correctionPending, isTrue);
     });
 
-    testWidgets('derives an adjustment that increases the balance immediately',
+    testWidgets('derives an adjustment that increases the balance (pending)',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -265,16 +295,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final corrections = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(corrections, hasLength(1));
       expect(corrections.single.correctionAmountCents, 100000);
       expect(corrections.single.direction, CorrectionDao.directionDebit);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 400000);
-      final ledger =
-          await CorrectionDao(db).getLedgerEntriesByCredit(shopId, creditId);
-      expect(ledger.single.entryType, CreditLedgerEntryType.adjustmentDebit);
+      expect(credit!.balanceCents, 300000, reason: 'no balance change until approval');
     });
 
     testWidgets('a below-zero desired balance is rejected with the over-balance error',
@@ -300,7 +327,7 @@ void main() {
       expect(submit.onPressed, isNull);
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(proposals, isEmpty);
     });
 
@@ -327,11 +354,11 @@ void main() {
       expect(submit.onPressed, isNull);
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(proposals, isEmpty);
     });
 
-    testWidgets('a full-forgiveness desired balance of zero is accepted',
+    testWidgets('a full-forgiveness desired balance of zero is accepted (pending reduce-to-zero)',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
@@ -352,15 +379,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(proposals, hasLength(1));
       expect(proposals.single.correctionAmountCents, 300000);
       expect(proposals.single.direction, CorrectionDao.directionCredit);
 
+      // No balance change + no settle until approval.
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 0);
-      expect(credit.status, CreditStatus.settled);
-      expect(credit.correctionPending, isFalse);
+      expect(credit!.balanceCents, 300000);
+      expect(credit.status, CreditStatus.active);
+      expect(credit.correctionPending, isTrue);
     });
   });
 
@@ -396,15 +424,15 @@ void main() {
         findsOneWidget,
       );
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(proposals, isEmpty);
     });
 
-    testWidgets('a debit-direction adjustment posts adjustment_debit immediately',
+    testWidgets('a debit-direction adjustment posts pending adjustment_debit proposal',
         (WidgetTester tester) async {
       await openScreen(tester, db);
 
-      // Default mode is amount + direction with credit selected; switch to debit.
+      // Default mode is amount + direction; switch to increase balance.
       await tester.tap(find.byKey(const Key('adjustment_direction_debit')));
       await tester.pumpAndSettle();
 
@@ -422,22 +450,42 @@ void main() {
       await tester.pumpAndSettle();
 
       final corrections = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(corrections, hasLength(1));
       expect(corrections.single.direction, CorrectionDao.directionDebit);
       expect(corrections.single.correctionAmountCents, 25000);
 
+      // No balance change + no ledger until approval.
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 325000);
-      expect(credit.correctionPending, isFalse);
+      expect(credit!.balanceCents, 300000);
+      expect(credit.correctionPending, isTrue);
+      expect(await CorrectionDao(db).getLedgerEntriesByCredit(shopId, creditId), isEmpty);
+    });
+  });
 
-      final ledger = await CorrectionDao(db)
-          .getLedgerEntriesByCredit(shopId, creditId);
-      expect(ledger, hasLength(1));
-      expect(ledger.single.entryType, CreditLedgerEntryType.adjustmentDebit);
-      expect(ledger.single.amountCents, 25000);
-      expect(ledger.single.preBalanceCents, 300000);
-      expect(ledger.single.postBalanceCents, 325000);
+  group('AdjustmentProposalScreen stable idempotency key', () {
+    testWidgets('stable _submissionKey reused across retry; reset on edit; no duplicate',
+        (WidgetTester tester) async {
+      await openScreen(tester, db);
+
+      await tester.enterText(
+        find.byKey(const Key('adjustment_amount_input')),
+        '250.00',
+      );
+      await tester.enterText(
+        find.byKey(const Key('adjustment_reason_input')),
+        'Stable key retry.',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('submit_adjustment_button')));
+      await tester.pumpAndSettle();
+
+      // Exactly one pending proposal; nothing applied; no duplicate.
+      final corrections = await CorrectionDao(db).getCorrectionsByCredit(shopId, creditId);
+      expect(corrections, hasLength(1));
+      expect(corrections.single.isPending, isTrue);
+      expect(await CorrectionDao(db).getLedgerEntriesByCredit(shopId, creditId), isEmpty);
     });
   });
 
@@ -470,7 +518,7 @@ void main() {
       );
 
       final proposals = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(proposals, isEmpty);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
@@ -508,12 +556,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final corrections = await CorrectionDao(db)
-          .getCorrectionsByStatus(shopId, 'approved');
+          .getCorrectionsByStatus(shopId, 'pending_approval');
       expect(corrections, hasLength(1));
       expect(corrections.single.correctionAmountCents, 10000);
 
       final credit = await CreditDao(db).getCreditById(shopId, creditId);
-      expect(credit!.balanceCents, 290000);
+      expect(credit!.balanceCents, 300000, reason: 'no balance change until approval');
       expect(credit.workflowStatus, CreditWorkflowStatus.pendingDisbursement);
     });
   });

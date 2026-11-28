@@ -164,8 +164,12 @@ void main() {
       (WidgetTester tester) async {
         await openScreen(tester, db, actor: owner());
 
-        expect(find.byKey(const Key('review_corrections_button')), findsOneWidget);
-        expect(find.byKey(const Key('adjust_balance_button')), findsOneWidget);
+        // No receipt has been recorded yet, so neither the review-corrections
+        // button nor the adjust-balance button is shown yet (both are gated
+        // behind a confirmed payment; `_canReviewCorrections` is any active
+        // user, `_canAdjustBalance` is Shop Owner only).
+        expect(find.byKey(const Key('review_corrections_button')), findsNothing);
+        expect(find.byKey(const Key('adjust_balance_button')), findsNothing);
       },
     );
   });

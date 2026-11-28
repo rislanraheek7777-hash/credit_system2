@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:credit_system/core/data/local/app_database.dart';
@@ -226,73 +228,20 @@ void main() {
     await db.close();
   });
 
-  testWidgets('CollateralRegistrationScreen registers item without a photo', (
+  testWidgets('CollateralRegistrationScreen blocks item without photo (gate)', (
     WidgetTester tester,
   ) async {
-    final inMemoryExecutor = AppDatabaseConnection.openInMemoryConnection();
-    final db = AppDatabase.forTesting(inMemoryExecutor);
-
-    const shopId = 'shop-uuid-widget-2';
-    const customerId = 1;
-
-    final now = DateTime.now().toUtc();
-    await db
-        .into(db.shops)
-        .insert(
-          ShopEntry(
-            id: shopId,
-            name: 'Widget Test Shop 2',
-            currencyCode: 'LKR',
-            timezone: 'Asia/Colombo',
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-    await db
-        .into(db.customers)
-        .insert(
-          CustomerEntry(
-            id: customerId,
-            shopId: shopId,
-            fullName: 'Widget Customer 2',
-            nic: '851234567V',
-            phone: '0771234567',
-            address: '1 Widget Street',
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-    await db
-        .into(db.appUsers)
-        .insert(
-          AppUserEntry(
-            id: 'cashier-id',
-            shopId: shopId,
-            username: 'cashier',
-            fullName: 'Counter Cashier',
-            role: 'cashier',
-            isActive: true,
-            sessionVersion: 1,
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-    final cashierUser = AppUser(
-      id: 'cashier-id',
-      shopId: shopId,
-      username: 'cashier',
-      fullName: 'Counter Cashier',
-      role: AppRole.cashier,
-      isActive: true,
-      sessionVersion: 1,
+    final db = await _seedDatabase(
+      shopId: 'shop-uuid-widget-2',
+      customerId: 1,
     );
 
     await tester.pumpWidget(
       MaterialApp(
         home: _HostScreen(
           database: db,
-          currentUser: cashierUser,
-          customerId: customerId,
+          currentUser: _cashierUser('shop-uuid-widget-2'),
+          customerId: 1,
         ),
       ),
     );
@@ -313,6 +262,64 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    // No photo captured and no exception requested: submission must be blocked.
+    final registerButton = find.byKey(const Key('register_collateral_button'));
+    expect(registerButton, findsOneWidget);
+
+    await tester.ensureVisible(registerButton);
+    await tester.pumpAndSettle();
+    await tester.tap(registerButton);
+    await tester.pumpAndSettle();
+
+    // Gate blocks submission with the exact required message.
+    expect(find.text('Every item receipt must have at least one photograph.'), findsOneWidget);
+    expect(find.byType(CollateralRegistrationScreen), findsOneWidget);
+    expect(await db.select(db.collateralItems).get(), isEmpty);
+
+    await db.close();
+  });
+
+  testWidgets('CollateralRegistrationScreen registers item with photo', (
+    WidgetTester tester,
+  ) async {
+    final db = await _seedDatabase(
+      shopId: 'shop-uuid-widget-3',
+      customerId: 1,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _HostScreen(
+          database: db,
+          currentUser: _cashierUser('shop-uuid-widget-3'),
+          customerId: 1,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final textFields = find.byType(TextFormField);
+    expect(textFields, findsAtLeastNWidgets(5));
+
+    await tester.enterText(textFields.at(0), 'COLL-002');
+    await tester.enterText(textFields.at(1), 'Test item');
+    await tester.enterText(textFields.at(2), 'Good');
+    await tester.enterText(textFields.at(3), '5.5');
+    await tester.enterText(textFields.at(4), '1000.00');
+
+    await tester.ensureVisible(find.byKey(const Key('category_chip_gold')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gold'));
+
+    await tester.pumpAndSettle();
+
+    // Inject a test photo via the test-only setter (no ImagePicker needed).
+    final state = tester.state<CollateralRegistrationScreenState>(
+      find.byType(CollateralRegistrationScreen),
+    );
+    state.setTestPhotoBytes(Uint8List.fromList([1, 2, 3, 4, 5]));
+    await tester.pumpAndSettle();
+
     final registerButton = find.byKey(const Key('register_collateral_button'));
     expect(registerButton, findsOneWidget);
 
@@ -325,12 +332,16 @@ void main() {
     expect(find.byType(CollateralRegistrationScreen), findsNothing);
     final host = tester.state<_HostScreenState>(find.byType(_HostScreen));
     expect(host.poppedItem, isNotNull);
-    expect(host.poppedItem!.itemReferenceId, equals('COLL-001'));
-    expect(find.text('Registered COLL-001'), findsOneWidget);
+    expect(host.poppedItem!.itemReferenceId, equals('COLL-002'));
+    expect(find.text('Registered COLL-002'), findsOneWidget);
 
     final persisted = await db.select(db.collateralItems).get();
     expect(persisted, hasLength(1));
-    expect(persisted.single.itemReferenceId, equals('COLL-001'));
+    expect(persisted.single.itemReferenceId, equals('COLL-002'));
+    expect(persisted.single.photoUri, isNotNull);
+    expect(persisted.single.photoHash, isNotNull);
+
+    await db.close();
 
     await db.close();
   });
@@ -377,6 +388,14 @@ void main() {
     );
     await tester.enterText(textFields.at(0), 'COLL-002');
     await tester.enterText(textFields.at(4), '1000.00');
+
+    // Inject a test photo so the photo gate does not block first.
+    final state = tester.state<CollateralRegistrationScreenState>(
+      find.byType(CollateralRegistrationScreen),
+    );
+    state.setTestPhotoBytes(Uint8List.fromList([1, 2, 3, 4, 5]));
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(registerButton);
     await tester.pumpAndSettle();
     await tester.tap(registerButton);
@@ -419,6 +438,13 @@ void main() {
     await tester.tap(find.byKey(const Key('category_chip_gold')));
     await tester.pumpAndSettle();
 
+    // Inject a test photo so the photo gate does not block first.
+    final state = tester.state<CollateralRegistrationScreenState>(
+      find.byType(CollateralRegistrationScreen),
+    );
+    state.setTestPhotoBytes(Uint8List.fromList([1, 2, 3, 4, 5]));
+    await tester.pumpAndSettle();
+
     final registerButton = find.byKey(const Key('register_collateral_button'));
     await tester.ensureVisible(registerButton);
     await tester.pumpAndSettle();
@@ -459,6 +485,13 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('category_chip_gold')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('category_chip_gold')));
+    await tester.pumpAndSettle();
+
+    // Inject a test photo so the photo gate does not block registration.
+    final state = tester.state<CollateralRegistrationScreenState>(
+      find.byType(CollateralRegistrationScreen),
+    );
+    state.setTestPhotoBytes(Uint8List.fromList([1, 2, 3, 4, 5]));
     await tester.pumpAndSettle();
 
     final registerButton = find.byKey(const Key('register_collateral_button'));

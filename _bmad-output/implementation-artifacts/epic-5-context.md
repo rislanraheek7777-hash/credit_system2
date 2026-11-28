@@ -4,7 +4,7 @@
 
 ## Goal
 
-Epic 5 closes the counter transaction lifecycle: staff record partial payments and full settlements with programmatic overpayment protection; balances use exact integer minor units under a double-entry ledger formula in atomic ACID transactions; every confirmed payment yields an immutable receipt snapshot (reprints watermarked and audited); erroneous entries are corrected via request → Shop Owner approval with compensating ledger entries; staff-proposed balance adjustments (partial forgiveness) post only on owner approval. Financial accuracy and an untamperable audit trail are the product's core trust promise — Epics 6 and 7 read this ledger.
+Epic 5 closes the counter transaction lifecycle: staff record partial payments and full settlements with overpayment protection; balances use exact integer minor units under a double-entry ledger formula in atomic ACID transactions; every confirmed payment yields an immutable receipt snapshot; erroneous payment entries are corrected via request → Shop Owner approval with compensating entries; staff-proposed balance adjustments use pending any-user approval. Financial accuracy and untamperable audit are the trust promise; Epics 6 and 7 read this ledger.
 
 ## Stories
 
@@ -13,43 +13,42 @@ Epic 5 closes the counter transaction lifecycle: staff record partial payments a
 - Story 5.3: Payment Idempotency, Concurrency Control & Correction-Pending Lock
 - Story 5.4: Immutable Receipt Snapshot Model, Watermarked Reprints & Audit Logging
 - Story 5.5: Controlled Financial Correction & Shop Owner Reversal Approval Workflow
-- Story 5.6: Staff-Proposed, Owner-Approved Balance Adjustments (Partial Forgiveness)
+- Story 5.6: Staff-Proposed, Pending-Approval Balance Adjustments (Partial Forgiveness)
 
 ## Requirements & Constraints
 
-- Payment > 0.00; payment exceeding the valid outstanding balance is blocked with an explicit error. Payment < balance → `Partial Payment`; payment == balance → `Full Settlement`, balance exactly zero, status immediately `Settled`.
-- Valid Outstanding Balance = Principal (debit) − Σ Payments (credit) + Σ Approved Reversals (debit) ± Σ Approved Adjustments. All math in 64-bit integer minor units (100 cents = 1.00 LKR); Dart `double`/`float` prohibited for money and lint-enforced; max two decimals on input.
-- Ledger posting + balance deduction run in one atomic transaction; any failure rolls back completely.
-- Mandatory verification scenarios: (1) partial deduction; (2) full settlement → zero + `Settled`; (3) approved reversal adds back exact units; (4) approved debit adjustment (+250.00); (5) approved credit adjustment (−500.00); (6) duplicate submission with same idempotency key commits exactly once; (7) two concurrent 30,000.00 payments vs 50,000.00 → one succeeds, second blocked; (8) staff-proposed credit adjustment (−5,000.00 forgiveness) → pending lock → owner approves → 20,000.00, immutable `adjustment_credit`, rejection leaves balance unchanged.
-- Every payment carries a client-generated UUIDv4 idempotency key; re-transmitted requests return the confirmed transaction/receipt without re-posting; concurrency re-evaluates against the updated balance.
-- While a correction/adjustment proposal on a credit is pending review, payments are blocked strictly on that credit; other credits remain operational.
-- Confirmed payment → immutable receipt snapshot: shop branding (name, address, phone, email, tax/reg no, logo, header/footer notes at payment time) + receipt number, timestamp, type, amount, pre/resulting balance, customer identifier, credit reference, cashier ID. Later shop-profile edits never alter historical receipts. Reprints keep original number/timestamp, add `*** REPRINT ***` watermark + reprint timestamp, log a distinct audit entry, create zero ledger transactions.
-- Corrections/adjustments require a mandatory non-empty business reason; originals permanently preserved; compensating immutable entries linked to the original. Staff can never approve their own proposal; rejection requires a mandatory reason, leaves balance unchanged, lifts the lock.
-- Adjustment governance is two-step: staff (`requestCorrections`) propose amount+direction (or a desired new effective balance from which the delta derives); only Shop Owner (`approveCorrections`) posts — or owner executes directly. Credit adjustment exceeding the balance is rejected (no negative balances unless explicitly modeled).
-- Audit events: payment recording, correction/adjustment request-approve-reject, receipt reprints — with actor IDs, target credit, pre/post balance, timestamps, justifications; arithmetic discrepancies trigger high-severity integrity alerts.
-- Out of scope: installment scheduling, multi-currency, customer-facing online receipt portal.
+- Payment > 0; payment exceeding valid outstanding balance is blocked; payment < balance → Partial Payment; payment == balance → Full Settlement, zero, Settled.
+- Valid Outstanding Balance = Principal − Σ Payments + Σ Approved Reversals ± Σ Approved Adjustments. 64-bit integer minor units; 100 = 1 LKR; no double/float; max two decimals input.
+- Ledger posting + balance update + lock change run in one atomic transaction; any failure rolls back completely.
+- Idempotency: UUIDv4 key; duplicate request returns original; concurrency re-checks against updated balance; stable key reused across retry.
+- Correction-pending lock: while correction or adjustment is `pending_approval`, payments + new adjustments are blocked strictly on that credit; other credits operational; approval/rejection lifts.
+- Payment corrections / reversals: mandatory reason; originals preserved; immutable compensating entries; **Shop Owner approval**; `applyImmediately` not used for payment corrections.
+- **Propose adjustment:** any active user may propose debit/credit or desired new effective balance; delta derived; positive integer minor units; mandatory reason; `pending_approval`; no balance change until approval; **any active user may approve/reject adjustment in v1**; `approveCorrections` retained but non-enforcing for adjustment; no owner-only for adjustment; no schema change; payment-reversal owner approval unchanged; owner-direct adjustment separate; adjustment approval locked offline.
+- Approval re-reads + re-validates inside transaction; posts immutable `adjustment_debit` / `adjustment_credit`; atomic lock lift; full forgiveness → settled + settled_at; rejection balance unchanged + mandatory reason + lock lift; no double-approve.
+- Audit: payment, correction/adjustment request/approve/reject, reprints; actor IDs; approver; target credit; direction; amount; pre/post balance; timestamps; justification; arithmetic discrepancy high-severity.
+- Confirmed payment → immutable receipt snapshot; reprint `*** REPRINT ***`; no new financial transaction; historical snapshots immutable.
 
 ## Technical Decisions
 
-- Feature slice `features/payments`: `domain/` (pure Dart, zero Flutter/Drift imports) → `data/` (Drift tables/DAOs, sync) → `presentation/` (Riverpod `AsyncNotifier`, widgets).
-- Money value object (`core/money/`): immutable, `int minorUnits`, LKR default, `isZero`; presentation owns formatting. SQLite `INTEGER`, PostgreSQL `BIGINT`. Roundtrip serialization tested.
-- Dual-tier persistence (AD-1): Drift locally, PostgreSQL 16+ authoritative with RLS (`tenant_id = current_setting('app.current_tenant_id')::uuid`). Financial records append-only; corrections/reversals/adjustments are discrete compensating entries, never overwrites. Unique constraints on `(tenant_id, idempotency_key)` and `(tenant_id, client_operation_id)`; writes flagged `PendingServerAck` vs `ConfirmedByServer`. Adjustments post as `adjustment_debit`/`adjustment_credit` entries in the same atomic transaction as the lock lift; stored balance never mutated in place.
-- `credit_ledger_entries` already supports the adjustment types; `recordAdjustment` path exists. Story 5.6 decides between adding a `direction` column to `credit_corrections` (Drift migration) vs a sibling `adjustment_requests` table; the open `correctionAmountCents` semantics must be resolved explicitly; unreferenced `correction_adjustment_screen_temp.dart` is deleted in Story 5.6.
-- State machines & UI protection (AD-3): `CreditFinancialState` (`pendingDisbursement → active → overdue → settled | cancelled`). Payment buttons observe `AsyncValue.isLoading`, generate the idempotency UUID on first tap, lock until confirmed. `isPaymentLocked` on the credit controller blocks payment inputs for that credit only; same lock covers pending adjustment proposals; adjustment approval is a high-risk admin action locked offline.
-- RBAC (AD-6): `recordPayments`, `viewAndReprintReceipts`, `requestCorrections`, `approveCorrections` (Shop Owner default). Dual-layer: Riverpod selectors hide/disable (UX only); server/RLS enforces.
-- Audit (AD-6): `audit_events` insert/select-only with trigger rejecting UPDATE/DELETE; reprints log Category-13 events; corrections/adjustments log Category 6/7 with pre/post balance.
-- Testing (AD-7): ~70% pure-Dart domain unit tests (Money, ledger formula, the 7+1 scenarios); ~20% integration incl. Drift mid-transaction rollback and concurrency stress; PostgreSQL-backed tests are the real RLS/audit-trigger gate. CI gates for cross-tenant leakage and permission suites.
+- Feature slice payments/customers existing; domain pure Dart; data Drift/PostgreSQL; presentation Flutter.
+- `Money` immutable int minorUnits LKR; SQLite INTEGER; PostgreSQL BIGINT; presentation formatting.
+- Dual-tier persistence; PostgreSQL authoritative + RLS tenant; append-only financial records; adjustments discrete compensating entries; cached balance updated only inside same transaction; unique `(tenant_id, idempotency_key)` + `(tenant_id, client_operation_id)`; PendingServerAck vs ConfirmedByServer.
+- `credit_corrections` + `direction`; `pending_approval`; `credit_ledger_entries` supports `adjustment_debit`/`adjustment_credit`; no new permission; no schema change for this correction; originalPaymentId null for adjustments; payment corrections separate.
+- `CreditFinancialState`; Riverpod; `isPaymentLocked`; adjustment approval high-risk locked offline; active session + tenant checks server-side.
+- RBAC 14 permissions; `recordPayments` + `requestCorrections` non-enforcing; `approveCorrections` retained + non-enforcing for adjustment in v1; payment correction approval `approveCorrections`; Shop Owner payment reversal; no UI-only security.
+- Tests: domain, Drift rollback/concurrency, real PostgreSQL RLS/audit, adjustment any-user approval, payment-correction owner-only, deactivated, no double, offline, lock, in-txn, idempotency, full forgiveness; `flutter analyze` + `flutter test`.
 
 ## UX & Interaction Patterns
 
-- Payment screen: amount parses to Money; validates `0 < amount ≤ balance`; live new-balance preview; idempotent submit disables the button in flight.
-- Credit Details: balance hero (monospace outstanding, progress bar, due-date pill). Record Payment hidden/disabled with explicit "Locked for Correction Review" banner when pending; payment history reverse-chronological (receipt #, actor, running balance); reversed entries struck-through with link to reversal.
-- Adjustment affordance: staff proposes from credit card / payment screen; pending → lock + banner; owner approves/rejects in the correction queue; rejection reason mandatory.
-- Receipt: generated after commit; print/PDF failure reported separately from the financial commit; reprint keeps original identity + `*** REPRINT ***` watermark. Thermal 58/80mm and A4; monospace amounts.
+- Payment amount Money; `0 < amount ≤ balance`; live preview; idempotent disable.
+- Credit details balance hero; locked banner; reverse-chron history; payment blocked while pending.
+- **Propose adjustment** single-column; current balance + status + eligibility; `Adjustment type` **Reduce balance** (`adjustment_credit`) / **Increase balance** (`adjustment_debit`); **Amount + direction** default; optional **New effective balance**; current → adjustment → balance after approval; no optimistic balance; `Reason (required for audit)`; **Submit for approval** → **Pending approval**; payments locked; any active user approve/reject adjustment; `Pending approval`; rejected mandatory reason; `Settle in full` payment unchanged; canonical `LKR`; `Money.format`.
+- Native form semantics; inline validation + blocked reason; `aria-invalid` + `aria-describedby`; `aria-live`; `aria-busy`; `aria-disabled`; focus; keyboard; >=44px; safe-area sticky; no truncation; reduce-motion; no color-only.
+- Approved change proposal: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-11-27.md`.
 
 ## Cross-Story Dependencies
 
-- Upstream: Story 1.1 Money VO; Story 1.6 shop profile (snapshot source) & timezone; Story 1.7 Shop Owner role; Story 4.3 disbursed credit — payments only against disbursed credits.
-- Within Epic 5: 5.1 → 5.2 → 5.3 → 5.4; 5.5 (corrections, `done`); 5.6 (reopened gap — Epic 5 `in-progress`, 5.6 `in-review` as of 2026-11-19, see `spec-5-6-staff-proposed-owner-approved-balance-adjustments-partial-forgiveness.md`). 5.5's owner-direct adjustment AC remains in force.
-- Downstream: Epic 6 reads the ledger for overdue evaluation (settled/zero-balance excluded); Epic 7 consumes payment/ledger/receipt data for dashboards, exports, audit viewer.
-- Offline: payment writes flow through the sync queue with idempotency; correction/adjustment approvals locked until server-confirmed.
+- Upstream Story 1.1 Money; Story 1.6 shop profile/timezone; Story 1.7 roles; Story 4.3 disbursed credits; active session + tenant.
+- Within Epic 5: 5.1→5.2→5.3→5.4; 5.5 payment corrections; 5.6 pending any-user adjustments; 5.3 lock; 5.5 owner payment reversal preserved.
+- Downstream Epic 6 overdue; Epic 7 dashboards/exports/audit.
+- Offline sync idempotent; adjustment proposing/approval requires server; no offline apply.

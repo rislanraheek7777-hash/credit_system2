@@ -11,6 +11,7 @@ mixin _$CollateralPhotoExceptionDaoMixin on DatabaseAccessor<AppDatabase> {
   $CollateralItemsTable get collateralItems => attachedDatabase.collateralItems;
   $CollateralPhotoExceptionsTable get collateralPhotoExceptions =>
       attachedDatabase.collateralPhotoExceptions;
+  $SyncQueueTable get syncQueue => attachedDatabase.syncQueue;
   CollateralPhotoExceptionDaoManager get managers =>
       CollateralPhotoExceptionDaoManager(this);
 }
@@ -36,4 +37,6 @@ class CollateralPhotoExceptionDaoManager {
         _db.attachedDatabase,
         _db.collateralPhotoExceptions,
       );
+  $$SyncQueueTableTableManager get syncQueue =>
+      $$SyncQueueTableTableManager(_db.attachedDatabase, _db.syncQueue);
 }

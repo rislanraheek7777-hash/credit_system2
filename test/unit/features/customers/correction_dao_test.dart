@@ -595,7 +595,7 @@ void main() {
           correctionId: correctionId,
           reviewedAt: DateTime.utc(2026, 10, 23),
         ),
-        throwsA(isA<StateError>()),
+        throwsA(isA<PermissionDeniedException>()),
       );
     });
   });
@@ -779,7 +779,7 @@ void main() {
 
   group('CorrectionDao - correction lock and settlement', () {
     test(
-      'payment is allowed while a correction is pending (settlement permitted)',
+      'payment is blocked while a correction is pending (correction-pending lock)',
       () async {
         await correctionDao.requestCorrection(
           actor: manager(),
@@ -793,19 +793,22 @@ void main() {
 
         expect((await currentCredit(db)).correctionPending, isTrue);
 
-        // Settlement is permitted while the correction proposal is pending.
-        final receipt = await paymentDao.recordPayment(
-          actor: cashier(),
-          idempotencyKey: const Uuid().v4(),
-          creditId: creditId,
-          amount: Money.fromCents(5000),
-          recordedAt: DateTime.utc(2026, 10, 23),
+        // Correction-pending lock: payments are blocked strictly on this
+        // credit while pending; other credits remain operational.
+        await expectLater(
+          paymentDao.recordPayment(
+            actor: cashier(),
+            idempotencyKey: const Uuid().v4(),
+            creditId: creditId,
+            amount: Money.fromCents(5000),
+            recordedAt: DateTime.utc(2026, 10, 23),
+          ),
+          throwsA(isA<StateError>()),
         );
-        expect(receipt.amountCents, equals(5000));
 
         final credit = await currentCredit(db);
         expect(credit.correctionPending, isTrue);
-        expect(credit.balanceCents, equals(295000));
+        expect(credit.balanceCents, equals(300000));
       },
     );
 
